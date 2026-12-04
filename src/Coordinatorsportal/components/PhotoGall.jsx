@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   X, ChevronLeft, ChevronRight, ZoomIn, Image as ImageIcon, 
   Plus, Upload, FolderPlus, ArrowLeft, Loader2, AlertCircle, CheckCircle2,
-  Calendar, ArrowLeftIcon, Star, GripHorizontal, Save, Users, MapPin, MessageSquare, Info
+  Calendar, ArrowLeftIcon, Star, GripHorizontal, Save, Users, MapPin, MessageSquare, Info,
+  Pencil, Trash2
 } from 'lucide-react';
 
 const M2M_PUBLIC_API_URL = `${import.meta.env.VITE_BACKEND_SERVER}/public/getm2mslips`;
@@ -14,9 +15,39 @@ const GALLERY_CREATE_URL = `${BACKEND_SERVER_URL}/gallery/upload`;
 const GALLERY_ADD_PHOTOS_URL = (eventId) => `${BACKEND_SERVER_URL}/gallery/add-photos/${eventId}`;
 const GALLERY_DELETE_PHOTO_URL = (eventId) => `${BACKEND_SERVER_URL}/gallery/delete-photo/${eventId}`;
 const GALLERY_DELETE_ALBUM_URL = (eventId) => `${BACKEND_SERVER_URL}/gallery/${eventId}`;
+const GALLERY_RENAME_URL = (eventId) => `${BACKEND_SERVER_URL}/gallery/rename/${eventId}`;
 
 // Updated Route for updating cover image
 const GALLERY_UPDATE_COVER_URL = (id) => `${BACKEND_SERVER_URL}/gallery/updatecoverimage/${id}`;
+
+const normalizeAlbum = (album) => ({
+  id: album?._id || album?.id,
+  title: album?.title || '',
+  date: album?.date || '',
+  description: album?.description || '',
+  coverImg: album?.coverImg || '',
+  photos: (album?.photos || []).map((photo) =>
+    typeof photo === 'string'
+      ? { src: photo, width: 1000, height: 800 }
+      : photo
+  )
+});
+
+const toDateInputValue = (dateValue) => {
+  if (!dateValue) return '';
+  const parsed = new Date(dateValue);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toISOString().slice(0, 10);
+};
+
+const formatAlbumDate = (dateValue, options) => {
+  if (!dateValue) return '';
+  const parsed = new Date(dateValue);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return options ? parsed.toLocaleDateString('en-GB', options) : parsed.toLocaleDateString();
+};
+
+const hasM2MPrefix = (title) => /^\s*m\s*to\s*m\s*-/i.test(title || '');
 
 const Toast = ({ message, type, onClose }) => {
   useEffect(() => {
@@ -97,7 +128,7 @@ const UploadProgress = ({ progress, currentFile, totalFiles }) => {
   );
 };
 
-const Lightbox = ({ isOpen, image, onClose, onNext, onPrev, hasNext, hasPrev, m2mSlip }) => {
+const Lightbox = ({ isOpen, image, onClose, onNext, onPrev, hasNext, hasPrev, m2mSlip, onDelete, pauseKeys = false }) => {
   const [showDetails, setShowDetails] = useState(true);
 
   useEffect(() => {
@@ -106,7 +137,7 @@ const Lightbox = ({ isOpen, image, onClose, onNext, onPrev, hasNext, hasPrev, m2
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (!isOpen) return;
+      if (!isOpen || pauseKeys) return;
       if (e.key === 'Escape') onClose();
       if (e.key === 'ArrowRight' && hasNext) onNext();
       if (e.key === 'ArrowLeft' && hasPrev) onPrev();
@@ -114,38 +145,53 @@ const Lightbox = ({ isOpen, image, onClose, onNext, onPrev, hasNext, hasPrev, m2
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, onNext, onPrev, hasNext, hasPrev]);
+  }, [isOpen, pauseKeys, onClose, onNext, onPrev, hasNext, hasPrev]);
 
   if (!isOpen || !image) return null;
 
   return (
     <div className="fixed inset-0 z-[60] bg-black/95 backdrop-blur-sm animate-in fade-in duration-200 flex flex-col">
       {/* Top Bar */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 z-50">
-        <button onClick={onClose} className="p-2 text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 z-50 gap-2">
+        <button onClick={onClose} className="p-2 text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer" title="Close">
           <X size={22} />
         </button>
 
-        {m2mSlip && (
-          <button
-            onClick={() => setShowDetails(v => !v)}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-              showDetails ? 'bg-white text-neutral-900' : 'bg-white/10 text-white hover:bg-white/20'
-            }`}
-          >
-            <Info size={14} />
-            M2M Details
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {m2mSlip && (
+            <button
+              onClick={() => setShowDetails(v => !v)}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                showDetails ? 'bg-white text-neutral-900' : 'bg-white/10 text-white hover:bg-white/20'
+              }`}
+            >
+              <Info size={14} />
+              M2M Details
+            </button>
+          )}
+          {onDelete && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-red-600/85 hover:bg-red-600 text-white transition-colors cursor-pointer"
+              title="Delete Photo"
+            >
+              <Trash2 size={14} />
+              <span>Delete</span>
+            </button>
+          )}
+        </div>
 
         <div className="flex gap-2">
           {hasPrev && (
-            <button onClick={(e) => { e.stopPropagation(); onPrev(); }} className="p-2 text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors">
+            <button onClick={(e) => { e.stopPropagation(); onPrev(); }} className="p-2 text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer">
               <ChevronLeft size={22} />
             </button>
           )}
           {hasNext && (
-            <button onClick={(e) => { e.stopPropagation(); onNext(); }} className="p-2 text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors">
+            <button onClick={(e) => { e.stopPropagation(); onNext(); }} className="p-2 text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors cursor-pointer">
               <ChevronRight size={22} />
             </button>
           )}
@@ -240,11 +286,23 @@ const AlbumCard = ({
   onDragStart,
   onDragEnter,
   onDragEnd,
-  index
+  index,
+  allowAdminActions,
+  onEdit,
+  onDelete
 }) => {
   const longPressTimer = useRef(null);
 
+  useEffect(() => {
+    return () => {
+      if (longPressTimer.current) {
+        clearTimeout(longPressTimer.current);
+      }
+    };
+  }, []);
+
   const handleTouchStart = () => {
+    if (!allowAdminActions) return;
     longPressTimer.current = setTimeout(() => {
       onLongPress(album.id);
     }, 800); // 800ms long press
@@ -256,18 +314,20 @@ const AlbumCard = ({
     }
   };
 
+  const formattedDate = formatAlbumDate(album.date);
+
   return (
     <div 
-      draggable={isReordering}
-      onDragStart={(e) => onDragStart(e, index)}
-      onDragEnter={(e) => onDragEnter(e, index)}
-      onDragEnd={onDragEnd}
-      onDragOver={(e) => e.preventDefault()}
-      onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-      onMouseDown={handleTouchStart}
-      onMouseUp={handleTouchEnd}
-      onMouseLeave={handleTouchEnd}
+      draggable={allowAdminActions && isReordering}
+      onDragStart={allowAdminActions ? (e) => onDragStart(e, index) : undefined}
+      onDragEnter={allowAdminActions ? (e) => onDragEnter(e, index) : undefined}
+      onDragEnd={allowAdminActions ? onDragEnd : undefined}
+      onDragOver={allowAdminActions ? (e) => e.preventDefault() : undefined}
+      onTouchStart={allowAdminActions ? handleTouchStart : undefined}
+      onTouchEnd={allowAdminActions ? handleTouchEnd : undefined}
+      onMouseDown={allowAdminActions ? handleTouchStart : undefined}
+      onMouseUp={allowAdminActions ? handleTouchEnd : undefined}
+      onMouseLeave={allowAdminActions ? handleTouchEnd : undefined}
       onClick={isReordering ? undefined : onClick}
       className={`group relative aspect-square bg-neutral-800 rounded-lg overflow-hidden shadow-lg border border-neutral-700 transition-all duration-300 
         ${isReordering ? 'cursor-move ring-2 ring-emerald-500 animate-pulse scale-95' : 'cursor-pointer hover:shadow-xl hover:-translate-y-1'}
@@ -276,7 +336,7 @@ const AlbumCard = ({
       {album.coverImg ? (
         <img 
           src={album.coverImg} 
-          alt={album.title}
+          alt={album.title} 
           className={`w-full h-full object-cover transition-transform duration-700 ${isReordering ? 'opacity-60' : 'group-hover:scale-110 opacity-80 group-hover:opacity-100'}`}
         />
       ) : (
@@ -284,14 +344,56 @@ const AlbumCard = ({
           <ImageIcon size={48} />
         </div>
       )}
+
+      {/* Admin Card Actions (Top-Right, Hidden During Reorder) */}
+      {allowAdminActions && !isReordering && (
+        <div
+          className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5"
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit(album);
+            }}
+            className="p-2 rounded-lg bg-black/60 hover:bg-emerald-600 text-white backdrop-blur-md border border-white/15 transition-colors cursor-pointer shadow-sm"
+            title="Rename & Edit Album Details"
+            aria-label={`Edit ${album.title}`}
+          >
+            <Pencil size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(album);
+            }}
+            className="p-2 rounded-lg bg-black/60 hover:bg-red-600 text-white backdrop-blur-md border border-white/15 transition-colors cursor-pointer shadow-sm"
+            title="Delete Album"
+            aria-label={`Delete ${album.title}`}
+          >
+            <Trash2 size={15} />
+          </button>
+        </div>
+      )}
       
       {/* Overlay Content */}
       <div className={`absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex flex-col justify-end p-6 ${isReordering ? 'pointer-events-none' : ''}`}>
         <h3 className="text-white font-bold text-xl mb-1 truncate">{album.title}</h3>
-        <div className="flex items-center text-neutral-300 text-sm mb-2">
-          <Calendar size={14} className="mr-1.5 opacity-75" />
-          {album.date && (new Date(album.date)).toLocaleDateString()}
-        </div>
+        {formattedDate && (
+          <div className="flex items-center text-neutral-300 text-sm mb-1.5">
+            <Calendar size={14} className="mr-1.5 opacity-75 shrink-0" />
+            {formattedDate}
+          </div>
+        )}
+        {album.description && (
+          <p className="text-xs text-neutral-300/90 line-clamp-2 mb-2 leading-relaxed">
+            {album.description}
+          </p>
+        )}
         <div className="flex items-center text-xs text-neutral-400">
           <span className="bg-neutral-700/50 px-2 py-1 rounded backdrop-blur-sm">
             {album.photos ? album.photos.length : 0} Photos
@@ -300,7 +402,7 @@ const AlbumCard = ({
       </div>
 
       {/* Reorder Indicator */}
-      {isReordering && (
+      {allowAdminActions && isReordering && (
         <div className="absolute top-2 right-2 p-2 bg-emerald-500/80 text-white rounded-full">
           <GripHorizontal size={20} />
         </div>
@@ -309,7 +411,7 @@ const AlbumCard = ({
   );
 };
 
-export default function PhotoGallery({ onBack }) {
+export default function PhotoGallery({ onBack, allowAdminActions = false }) {
   const [albums, setAlbums] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -325,6 +427,7 @@ export default function PhotoGallery({ onBack }) {
   const [uploadTotalFilesCount, setUploadTotalFilesCount] = useState(0);
 
   const [newAlbumDate, setNewAlbumDate] = useState("");
+  const [newAlbumDescription, setNewAlbumDescription] = useState("");
   
   const [toasts, setToasts] = useState([]);
   const [confirmModal, setConfirmModal] = useState({ isOpen: false, title: "", message: "", onConfirm: () => {} });
@@ -333,6 +436,13 @@ export default function PhotoGallery({ onBack }) {
   const [isReordering, setIsReordering] = useState(false);
   const dragItem = useRef();
   const dragOverItem = useRef();
+
+  // Rename & Edit Details Modal State
+  const [editingAlbum, setEditingAlbum] = useState(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const [newAlbumTitle, setNewAlbumTitle] = useState("");
   const fileInputRef = useRef(null);
@@ -356,17 +466,7 @@ export default function PhotoGallery({ onBack }) {
         return res.json();
       })
       .then(data => {
-        const normalized = (data || []).map(album => ({
-          id: album._id || album.id,
-          title: album.title,
-          date: album.date,
-          coverImg: album.coverImg,
-          photos: (album.photos || []).map(url => ({
-            src: url,
-            width: 1000,
-            height: 800
-          }))
-        }));
+        const normalized = (data || []).map(normalizeAlbum);
         setAlbums(normalized);
       })
       .catch(() => {
@@ -374,7 +474,6 @@ export default function PhotoGallery({ onBack }) {
         addToast("Failed to load gallery data", "error");
       })
       .finally(() => setLoading(false));
-    // eslint-disable-next-line
   }, []);
 
   const addToast = (message, type = 'success') => {
@@ -406,8 +505,9 @@ export default function PhotoGallery({ onBack }) {
     if (!newAlbumTitle.trim()) return;
 
     const payload = {
-      title: newAlbumTitle,
-      date: newAlbumDate ? new Date(newAlbumDate).toISOString() : "",
+      title: newAlbumTitle.trim(),
+      date: newAlbumDate ? new Date(newAlbumDate).toISOString() : new Date().toISOString(),
+      description: newAlbumDescription.trim(),
       coverImg: "",
       photos: []
     };
@@ -419,33 +519,78 @@ export default function PhotoGallery({ onBack }) {
         credentials: 'include',
         body: JSON.stringify(payload)
       });
-      if (!res.ok) throw new Error("Failed to create album");
-      const album = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to create album");
 
-      const normalized = {
-        id: album._id,
-        title: album.title,
-        date: album.date,
-        coverImg: album.coverImg,
-        photos: (album.photos || []).map(url => ({
-          src: url,
-          width: 1000,
-          height: 800
-        }))
-      };
+      const normalized = normalizeAlbum(data?.gallery || data?.album || data);
 
       setAlbums(prev => [normalized, ...prev]);
       setNewAlbumTitle("");
       setNewAlbumDate("");
+      setNewAlbumDescription("");
       setIsCreatingAlbum(false);
       addToast("Album created successfully");
     } catch (err) {
       console.error("Create album error:", err);
-      addToast("Failed to create album", "error");
+      addToast(err.message || "Failed to create album", "error");
+    }
+  };
+
+  const openEditAlbumModal = (album) => {
+    if (!allowAdminActions || !album) return;
+    setEditingAlbum(album);
+    setEditTitle(album.title || "");
+    setEditDate(toDateInputValue(album.date));
+    setEditDescription(album.description || "");
+  };
+
+  const handleRenameAlbum = async (e) => {
+    e.preventDefault();
+    if (!allowAdminActions || !editingAlbum || !editTitle.trim() || isSavingEdit) return;
+
+    setIsSavingEdit(true);
+    try {
+      const payload = {
+        title: editTitle.trim(),
+        description: editDescription.trim(),
+      };
+      if (editDate) {
+        payload.date = new Date(editDate).toISOString();
+      } else if (editingAlbum.date) {
+        payload.date = editingAlbum.date;
+      }
+
+      const res = await fetch(GALLERY_RENAME_URL(editingAlbum.id), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to update album");
+
+      const raw = data?.gallery || data?.album || data;
+      const updated = normalizeAlbum({
+        ...editingAlbum,
+        ...(raw && (raw._id || raw.id) ? raw : {}),
+        title: raw?.title ?? payload.title,
+        date: raw?.date ?? payload.date ?? editingAlbum.date,
+        description: raw?.description ?? payload.description,
+      });
+
+      setAlbums(prev => prev.map(alb => alb.id === updated.id ? updated : alb));
+      setEditingAlbum(null);
+      addToast("Album details updated successfully");
+    } catch (err) {
+      console.error("Rename album error:", err);
+      addToast(err.message || "Failed to update album", "error");
+    } finally {
+      setIsSavingEdit(false);
     }
   };
 
   const handleDeleteAlbum = (albumToDelete) => {
+    if (!allowAdminActions || !albumToDelete) return;
     openConfirm(
       "Delete Album",
       `Are you sure you want to delete "${albumToDelete.title}"? This action cannot be undone.`,
@@ -455,14 +600,14 @@ export default function PhotoGallery({ onBack }) {
             method: 'DELETE',
             credentials: 'include',
           });
-          if (!res.ok) throw new Error("Failed to delete album");
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || "Failed to delete album");
           setAlbums(prev => prev.filter(e => e.id !== albumToDelete.id));
           if (selectedAlbumId === albumToDelete.id) setSelectedAlbumId(null);
           addToast(data.message || "Album deleted");
         } catch (err) {
           console.error("Delete album error:", err);
-          addToast("Failed to delete album", "error");
+          addToast(err.message || "Failed to delete album", "error");
         }
       },
       true 
@@ -471,7 +616,7 @@ export default function PhotoGallery({ onBack }) {
 
   // --- SET COVER IMAGE (UPDATED) ---
   const handleSetCoverImage = async (photoUrl) => {
-    if (!selectedAlbumId) return;
+    if (!allowAdminActions || !selectedAlbumId) return;
 
     try {
       const res = await fetch(GALLERY_UPDATE_COVER_URL(selectedAlbumId), {
@@ -481,7 +626,8 @@ export default function PhotoGallery({ onBack }) {
         body: JSON.stringify({ coverImg: photoUrl })
       });
 
-      if (!res.ok) throw new Error("Failed to set cover image");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to set cover image");
       
       setAlbums(prev => prev.map(album => {
         if (album.id === selectedAlbumId) {
@@ -493,16 +639,18 @@ export default function PhotoGallery({ onBack }) {
       addToast("Cover image updated successfully");
     } catch (err) {
       console.error("Set cover error:", err);
-      addToast("Failed to set cover image", "error");
+      addToast(err.message || "Failed to set cover image", "error");
     }
   };
 
   // --- REARRANGE ALBUMS ---
   const handleDragStart = (e, position) => {
+    if (!allowAdminActions) return;
     dragItem.current = position;
   };
 
   const handleDragEnter = (e, position) => {
+    if (!allowAdminActions) return;
     dragOverItem.current = position;
     
     // Live Swap Logic
@@ -521,6 +669,7 @@ export default function PhotoGallery({ onBack }) {
   };
 
   const handleLongPress = () => {
+    if (!allowAdminActions) return;
     if (!isReordering) {
       setIsReordering(true);
       addToast("Reorder mode enabled. Drag albums to rearrange.");
@@ -528,6 +677,7 @@ export default function PhotoGallery({ onBack }) {
   };
 
   const saveReorder = () => {
+    if (!allowAdminActions) return;
     setIsReordering(false);
     addToast("Album order saved");
   };
@@ -552,14 +702,14 @@ export default function PhotoGallery({ onBack }) {
           try {
             const data = JSON.parse(xhr.responseText);
             resolve(data);
-          } catch (e) {
+          } catch {
             reject(new Error("Invalid JSON response"));
           }
         } else {
            try {
              const errorData = JSON.parse(xhr.responseText);
              reject(new Error(errorData.error || 'Upload failed'));
-           } catch(e) {
+           } catch {
              reject(new Error(xhr.statusText));
            }
         }
@@ -636,17 +786,7 @@ export default function PhotoGallery({ onBack }) {
 
         const updatedAlbum = await addPhotosRes.json();
 
-        const normalized = {
-          id: updatedAlbum._id,
-          title: updatedAlbum.title,
-          date: updatedAlbum.date,
-          coverImg: updatedAlbum.coverImg,
-          photos: (updatedAlbum.photos || []).map(url => ({
-            src: url,
-            width: 1000,
-            height: 800
-          }))
-        };
+        const normalized = normalizeAlbum(updatedAlbum?.gallery || updatedAlbum?.album || updatedAlbum);
 
         setAlbums(prevAlbums => prevAlbums.map(alb => alb.id === normalized.id ? normalized : alb));
         addToast(`Uploaded ${successCount} photo(s)`);
@@ -667,6 +807,7 @@ export default function PhotoGallery({ onBack }) {
   };
 
   const handleDeletePhoto = async (photoToDelete) => {
+    if (!allowAdminActions || !selectedAlbumId || !photoToDelete) return;
     openConfirm(
       "Delete Photo",
       "Are you sure you want to remove this photo?",
@@ -678,27 +819,39 @@ export default function PhotoGallery({ onBack }) {
             credentials: 'include',
             body: JSON.stringify({ photo: photoToDelete.src })
           });
-          if (!res.ok) throw new Error("Failed to delete photo");
-          const updatedAlbum = await res.json();
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || "Failed to delete photo");
 
-          const normalized = {
-            id: updatedAlbum._id,
-            title: updatedAlbum.title,
-            date: updatedAlbum.date,
-            coverImg: updatedAlbum.coverImg,
-            photos: (updatedAlbum.photos || []).map(url => ({
-              src: url,
-              width: 1000,
-              height: 800
-            }))
-          };
+          const rawAlbum = data?.gallery || data?.album || data;
 
-          setAlbums(prevAlbums => prevAlbums.map(alb => alb.id === normalized.id ? normalized : alb));
-          if (lightboxOpen) setLightboxOpen(false);
+          setAlbums(prevAlbums => prevAlbums.map(alb => {
+            if (alb.id !== selectedAlbumId) return alb;
+            if (rawAlbum && (rawAlbum._id || rawAlbum.id)) {
+              const normalized = normalizeAlbum(rawAlbum);
+              if (normalized.coverImg === photoToDelete.src || (!normalized.coverImg && normalized.photos.length > 0)) {
+                normalized.coverImg = normalized.photos[0]?.src || '';
+              }
+              return normalized;
+            }
+            const remainingPhotos = (alb.photos || []).filter(p => p.src !== photoToDelete.src);
+            const nextCover = alb.coverImg === photoToDelete.src
+              ? (remainingPhotos[0]?.src || '')
+              : alb.coverImg;
+            return {
+              ...alb,
+              photos: remainingPhotos,
+              coverImg: nextCover,
+            };
+          }));
+
+          if (lightboxOpen) {
+            setLightboxOpen(false);
+            setCurrentImageIndex(0);
+          }
           addToast("Photo deleted");
         } catch (err) {
           console.error("Delete photo error:", err);
-          addToast("Failed to delete photo", "error");
+          addToast(err.message || "Failed to delete photo", "error");
         }
       },
       true
@@ -773,7 +926,7 @@ export default function PhotoGallery({ onBack }) {
             {onBack && (
               <button 
                 onClick={onBack}
-                className="mr-1 p-2 bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 rounded-xl text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white transition-colors"
+                className="mr-1 p-2 bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 rounded-xl text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer"
                 title="Back to Portal"
               >
                 <ArrowLeftIcon size={18} />
@@ -814,15 +967,15 @@ export default function PhotoGallery({ onBack }) {
                 <button 
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isUploading}
-                  className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                  className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm cursor-pointer"
                 >
                   {isUploading ? <Loader2 className="animate-spin" size={15}/> : <Upload size={15} />}
                   <span>{isUploading ? 'Uploading...' : 'Upload'}</span>
                 </button>
-              ) : isReordering ? (
+              ) : (allowAdminActions && isReordering) ? (
                 <button 
                   onClick={saveReorder}
-                  className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors"
+                  className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer"
                 >
                   <Save size={15} />
                   <span>Done</span>
@@ -830,7 +983,7 @@ export default function PhotoGallery({ onBack }) {
               ) : (
                 <button 
                   onClick={() => setIsCreatingAlbum(true)}
-                  className="flex items-center space-x-2 bg-gray-900 hover:bg-gray-800 dark:bg-white dark:hover:bg-gray-100 text-white dark:text-gray-900 px-4 py-2 rounded-xl text-sm font-semibold transition-colors shadow-sm"
+                  className="flex items-center space-x-2 bg-gray-900 hover:bg-gray-800 dark:bg-white dark:hover:bg-gray-100 text-white dark:text-gray-900 px-4 py-2 rounded-xl text-sm font-semibold transition-colors shadow-sm cursor-pointer"
                 >
                   <Plus size={15} />
                   <span>New Album</span>
@@ -849,12 +1002,12 @@ export default function PhotoGallery({ onBack }) {
               <div>
                 <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-1">Albums &amp; Collections</h2>
                 <p className="text-sm text-gray-500 dark:text-neutral-500">
-                  {isReordering 
+                  {allowAdminActions && isReordering 
                     ? 'Drag albums to change their order.' 
-                    : `${albums.length} album${albums.length !== 1 ? 's' : ''} · Long-press to reorder`}
+                    : `${albums.length} album${albums.length !== 1 ? 's' : ''}${allowAdminActions ? ' · Long-press to reorder' : ''}`}
                 </p>
               </div>
-              {isReordering && (
+              {allowAdminActions && isReordering && (
                 <span className="text-emerald-600 dark:text-emerald-400 text-xs font-bold bg-emerald-50 dark:bg-emerald-500/10 px-3 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-500/20">
                   Reorder Mode
                 </span>
@@ -881,10 +1034,13 @@ export default function PhotoGallery({ onBack }) {
                     album={album} 
                     onClick={() => !isReordering && setSelectedAlbumId(album.id)}
                     onLongPress={handleLongPress}
-                    isReordering={isReordering}
+                    isReordering={allowAdminActions && isReordering}
                     onDragStart={handleDragStart}
                     onDragEnter={handleDragEnter}
                     onDragEnd={handleDragEnd}
+                    allowAdminActions={allowAdminActions}
+                    onEdit={openEditAlbumModal}
+                    onDelete={handleDeleteAlbum}
                   />
                 ))}
               </div>
@@ -897,43 +1053,78 @@ export default function PhotoGallery({ onBack }) {
           <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
             {/* Album Hero Banner */}
             {selectedAlbum.coverImg && (
-              <div className="relative w-full h-40 rounded-2xl overflow-hidden mb-6 shadow-md">
-                <img src={selectedAlbum.coverImg} alt={selectedAlbum.title} className="w-full h-full object-cover" />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-                <div className="absolute bottom-4 left-5">
+              <div className="relative w-full min-h-[11rem] rounded-2xl overflow-hidden mb-6 shadow-md">
+                <img src={selectedAlbum.coverImg} alt={selectedAlbum.title} className="w-full h-44 sm:h-48 object-cover" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
+                <div className="absolute bottom-4 left-5 right-5">
                   <h2 className="text-2xl font-black text-white">{selectedAlbum.title}</h2>
-                  <p className="text-white/70 text-xs font-semibold mt-0.5 flex items-center gap-1.5">
+                  {selectedAlbum.description && (
+                    <p className="text-white/85 text-xs sm:text-sm mt-1 line-clamp-2 max-w-2xl">
+                      {selectedAlbum.description}
+                    </p>
+                  )}
+                  <p className="text-white/75 text-xs font-semibold mt-1 flex items-center gap-1.5">
                     <Calendar size={11} />
-                    {selectedAlbum.date && new Date(selectedAlbum.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}
+                    {formatAlbumDate(selectedAlbum.date, { day: '2-digit', month: 'long', year: 'numeric' })}
                     <span className="text-white/40">·</span>
-                    {currentPhotos.length} photos
+                    {currentPhotos.length} {currentPhotos.length === 1 ? 'photo' : 'photos'}
                   </p>
                 </div>
               </div>
             )}
 
             {/* Gallery Toolbar */}
-            <div className="flex items-center justify-between mb-5">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+              <div className="flex items-center gap-3 min-w-0">
                 <button 
                   onClick={() => setSelectedAlbumId(null)}
-                  className="p-2.5 bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 rounded-xl transition-colors text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white"
+                  className="p-2.5 bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 rounded-xl transition-colors text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white cursor-pointer shrink-0"
+                  title="Back to Albums"
                 >
                   <ArrowLeft size={18} />
                 </button>
                 {!selectedAlbum.coverImg && (
-                  <div>
-                    <h2 className="text-xl font-bold text-gray-900 dark:text-white">{selectedAlbum.title}</h2>
+                  <div className="min-w-0">
+                    <h2 className="text-xl font-bold text-gray-900 dark:text-white truncate">{selectedAlbum.title}</h2>
+                    {selectedAlbum.description && (
+                      <p className="text-xs sm:text-sm text-gray-600 dark:text-neutral-300 mt-0.5 line-clamp-2 max-w-2xl">
+                        {selectedAlbum.description}
+                      </p>
+                    )}
                     <p className="text-xs text-gray-500 dark:text-neutral-500 flex items-center gap-1 mt-0.5">
                       <Calendar size={11} />
-                      {selectedAlbum.date && new Date(selectedAlbum.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}
+                      {formatAlbumDate(selectedAlbum.date, { day: '2-digit', month: 'long', year: 'numeric' })}
                     </p>
                   </div>
                 )}
               </div>
-              <span className="text-xs font-bold text-gray-400 dark:text-neutral-600 bg-gray-100 dark:bg-neutral-800 px-3 py-1.5 rounded-full">
-                {currentPhotos.length} {currentPhotos.length === 1 ? 'photo' : 'photos'}
-              </span>
+              <div className="flex items-center flex-wrap gap-2">
+                {allowAdminActions && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openEditAlbumModal(selectedAlbum)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-gray-700 dark:text-neutral-200 transition-colors cursor-pointer"
+                      title="Rename & Edit Album Details"
+                    >
+                      <Pencil size={14} />
+                      <span>Edit Details</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteAlbum(selectedAlbum)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 border border-red-200/70 dark:border-red-800/50 transition-colors cursor-pointer"
+                      title="Delete Album"
+                    >
+                      <Trash2 size={14} />
+                      <span>Delete Album</span>
+                    </button>
+                  </>
+                )}
+                <span className="text-xs font-bold text-gray-400 dark:text-neutral-600 bg-gray-100 dark:bg-neutral-800 px-3 py-1.5 rounded-full">
+                  {currentPhotos.length} {currentPhotos.length === 1 ? 'photo' : 'photos'}
+                </span>
+              </div>
             </div>
 
             {/* Photos Grid */}
@@ -946,7 +1137,7 @@ export default function PhotoGallery({ onBack }) {
                  <p className="text-sm text-gray-400 dark:text-neutral-500 mt-1 mb-4">Upload photos to get started.</p>
                  <button 
                   onClick={() => fileInputRef.current?.click()}
-                  className="text-emerald-600 dark:text-emerald-500 hover:text-emerald-500 font-semibold text-sm"
+                  className="text-emerald-600 dark:text-emerald-500 hover:text-emerald-500 font-semibold text-sm cursor-pointer"
                  >
                    Select files
                  </button>
@@ -974,24 +1165,42 @@ export default function PhotoGallery({ onBack }) {
                         <ZoomIn className="text-white drop-shadow-lg" size={24} />
                     </div>
 
-                    {/* Actions Overlay (Always visible on hover) */}
-                    <div className="absolute top-0 w-full p-2 flex justify-start items-start opacity-0 group-hover:opacity-100 transition-opacity">
+                    {/* Admin Actions Overlay (Visible on touchscreens, hover-revealed on desktop) */}
+                    {allowAdminActions && (
+                      <div className="absolute top-0 inset-x-0 p-2 flex justify-between items-start opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-within:opacity-100 transition-opacity z-10">
                         {/* Set Cover Button */}
                         <button
+                          type="button"
                           onClick={(e) => { 
                             e.stopPropagation(); 
                             handleSetCoverImage(photo.src); 
                           }}
-                          className={`p-1.5 rounded-md backdrop-blur-md transition-colors ${
+                          className={`p-2 rounded-lg backdrop-blur-md transition-colors cursor-pointer ${
                              selectedAlbum.coverImg === photo.src 
-                             ? 'bg-yellow-500/80 text-white' 
-                             : 'bg-black/50 text-white hover:bg-yellow-500/80'
+                             ? 'bg-yellow-500/90 text-white' 
+                             : 'bg-black/60 text-white hover:bg-yellow-500/90'
                           }`}
                           title="Set as Album Cover"
+                          aria-label="Set as Album Cover"
                         >
                            <Star size={14} fill={selectedAlbum.coverImg === photo.src ? "currentColor" : "none"} />
                         </button>
-                    </div>
+
+                        {/* Delete Photo Button */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeletePhoto(photo);
+                          }}
+                          className="p-2 rounded-lg bg-black/60 hover:bg-red-600 text-white backdrop-blur-md transition-colors cursor-pointer"
+                          title="Delete Photo"
+                          aria-label="Delete Photo"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1016,7 +1225,7 @@ export default function PhotoGallery({ onBack }) {
           <div className="bg-neutral-900 border border-neutral-800 rounded-xl w-full max-w-md p-6 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-xl font-bold text-white">Create New Album</h3>
-              <button onClick={() => setIsCreatingAlbum(false)} className="text-neutral-400 hover:text-white">
+              <button onClick={() => setIsCreatingAlbum(false)} className="text-neutral-400 hover:text-white cursor-pointer">
                 <X size={20} />
               </button>
             </div>
@@ -1029,7 +1238,7 @@ export default function PhotoGallery({ onBack }) {
                   value={newAlbumTitle}
                   onChange={(e) => setNewAlbumTitle(e.target.value)}
                   className="w-full bg-neutral-800 border border-neutral-700 rounded-lg px-4 py-2 text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                  placeholder="e.g., Summer Vacation 2024"
+                  placeholder="Annual Business Summit 2025"
                   autoFocus
                 />
               </div>
@@ -1041,24 +1250,115 @@ export default function PhotoGallery({ onBack }) {
                   value={newAlbumDate}
                   onChange={(e) => setNewAlbumDate(e.target.value)}
                   className="w-full bg-neutral-800 border border-neutral-700 rounded-lg px-4 py-2 text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                  placeholder="e.g., Summer Vacation 2024"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-neutral-400 mb-1">Description (Optional)</label>
+                <textarea 
+                  rows={3}
+                  value={newAlbumDescription}
+                  onChange={(e) => setNewAlbumDescription(e.target.value)}
+                  className="w-full bg-neutral-800 border border-neutral-700 rounded-lg px-4 py-2 text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-none"
+                  placeholder="Short overview of this album or event"
                 />
               </div>
               
               <div className="pt-2 flex space-x-3">
                 <button 
-                  type="button"
+                  type="button" 
                   onClick={() => setIsCreatingAlbum(false)}
-                  className="flex-1 px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg transition-colors font-medium"
+                  className="flex-1 px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg transition-colors font-medium cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button 
-                  type="submit"
+                  type="submit" 
                   disabled={!newAlbumTitle.trim()}
-                  className="flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   Create
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: RENAME & EDIT ALBUM DETAILS (Admin Only) */}
+      {allowAdminActions && editingAlbum && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-xl w-full max-w-md p-6 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="flex justify-between items-center mb-5">
+              <h3 className="text-xl font-bold text-white">Rename &amp; Edit Album</h3>
+              <button
+                type="button"
+                onClick={() => !isSavingEdit && setEditingAlbum(null)}
+                className="text-neutral-400 hover:text-white cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {(hasM2MPrefix(editingAlbum.title) || hasM2MPrefix(editTitle)) && (
+              <div className="mb-4 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-start gap-2.5 leading-relaxed">
+                <Info size={16} className="shrink-0 mt-0.5 text-amber-400" />
+                <span>
+                  Albums starting with &quot;M to M -&quot; are grouped under the 2-tier M to M Slips folder in the public gallery. Keep that prefix if you want this album to stay in the M to M group.
+                </span>
+              </div>
+            )}
+
+            <form onSubmit={handleRenameAlbum} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-neutral-400 mb-1">Album Title</label>
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full bg-neutral-800 border border-neutral-700 rounded-lg px-4 py-2 text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  placeholder="Enter album title"
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-neutral-400 mb-1">Album Date</label>
+                <input
+                  type="date"
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  className="w-full bg-neutral-800 border border-neutral-700 rounded-lg px-4 py-2 text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-neutral-400 mb-1">Description</label>
+                <textarea
+                  rows={3}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  className="w-full bg-neutral-800 border border-neutral-700 rounded-lg px-4 py-2 text-white focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-none"
+                  placeholder="Short overview of this album or event"
+                />
+              </div>
+
+              <div className="pt-2 flex space-x-3">
+                <button
+                  type="button"
+                  disabled={isSavingEdit}
+                  onClick={() => setEditingAlbum(null)}
+                  className="flex-1 px-4 py-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded-lg transition-colors font-medium cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!editTitle.trim() || isSavingEdit}
+                  className="flex-1 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
+                >
+                  {isSavingEdit && <Loader2 className="animate-spin" size={15} />}
+                  <span>{isSavingEdit ? 'Saving...' : 'Save Changes'}</span>
                 </button>
               </div>
             </form>
@@ -1076,6 +1376,8 @@ export default function PhotoGallery({ onBack }) {
         hasNext={currentPhotos.length > 1}
         hasPrev={currentPhotos.length > 1}
         m2mSlip={currentM2mSlip}
+        pauseKeys={confirmModal.isOpen}
+        onDelete={allowAdminActions && currentPhotos[currentImageIndex] ? () => handleDeletePhoto(currentPhotos[currentImageIndex]) : undefined}
       />
     </div>
   );

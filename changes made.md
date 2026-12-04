@@ -42,6 +42,10 @@ Tracks changes across the 3 production workspaces:
 | S4-#1 | 2026-11-23 | 2-Tier Hierarchical Folder Structure for M to M Slips Gallery | [x] Synced | [x] Synced | [x] Synced |
 | S4-#2 | 2026-11-23 | Light Mode Overhaul: Leaderboard & Wall of Wishes | [x] Synced | [x] Synced | [x] Synced |
 | S4-#3 | 2026-11-23 | Header Height Reduction & Safe-Area Collision Resolution | [x] Synced | [x] Synced | [x] Synced |
+| S5-#1 | 2026-12-05 | Regional Admin Gallery Delete, Rename & Details Edit (Coordinator Upload-Only) | [x] Synced | [x] Synced | [x] Synced |
+| S5-#2 | 2026-12-05 | Dedicated Contact Leads & Inquiries Page (`/admin/leads`) with 1-Click Call | [x] Synced | [x] Synced | [x] Synced |
+| S5-#3 | 2026-12-05 | Instant Auto-Reply Email & Admin 1-Click Call Notification on Contact Inquiries | [x] Synced | [x] Synced | [x] Synced |
+| S5-#4 | 2026-12-05 | Per-Chapter Leadership Team Control Locked Strictly to Regional Admin | [x] Synced | [x] Synced | [x] Synced |
 
 ---
 
@@ -1240,4 +1244,114 @@ Tracks changes across the 3 production workspaces:
    - Added interactive inline error states (`.form-input.has-error` and `.field-error-text`) with automatic error clearing on input.
    - Removed all `e.g.` placeholder text across Name, Email, Phone, Business, and Message, replacing them with clean imperative labels.
    - Synced the native contact form across Web (`main`), iOS (`feat/ios-build`), and Android (`SIB_app_android:main`).
+
+---
+
+## Session 5 Change Log
+
+### S5-#1 [2026-12-05] - Regional Admin Gallery Delete, Rename & Details Edit (Coordinator Upload-Only)
+- **Type:** Feature / Permissions & Access Control / UI
+- **Origin:** Backend (`SIB_backend`) & Frontend (`SIBapp` / `SIB_app_android`)
+- **Files:**
+  - `SIB_backend/src/middlewares.mjs`
+  - `SIB_backend/src/schemas.mjs`
+  - `SIB_backend/src/pages/galery/galeryRoute.mjs`
+  - `src/Coordinatorsportal/components/PhotoGall.jsx`
+  - `src/Admin/Admin.jsx`
+  - `changes made.md`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** Synced (`bad4aaf`)
+- [x] **Web (`SIBapp:main`):** Synced & Built (`npm run build`)
+- [x] **iOS (`SIBapp:feat/ios-build`):** Synced & Built (`npx cap sync ios`)
+- [x] **Android (`SIB_app_android:main`):** Synced & Built (`npx cap sync android`)
+
+#### Summary:
+1. **Reusable `requireAdmin` Middleware (`middlewares.mjs`):**
+   - Added `requireAdmin` supporting both `req.uid` (when behind `authenticateCookie`) and standalone session cookie / Bearer token verification against `ADMIN_UIDS`, returning `401` when unauthenticated and `403` for non-admin users.
+2. **Backend Gallery Protection & Rename/Details Endpoint (`galeryRoute.mjs`, `schemas.mjs`):**
+   - Added optional `description` field to `gallerySchema`.
+   - Added `PUT /gallery/rename/:id` (`requireAdmin`) accepting `{ title, date, description }`, validating non-empty title, and returning the updated album JSON.
+   - Guarded `DELETE /gallery/delete/:id`, `DELETE /gallery/:id`, and `DELETE /gallery/delete-photo/:id` with `requireAdmin` (falling back `coverImg` to `photos[0] || ''` when the cover photo is deleted), while leaving coordinator upload/view routes intact.
+3. **Role-Scoped Gallery UI (`PhotoGall.jsx`, `Admin.jsx`):**
+   - Added `allowAdminActions = false` prop to `PhotoGallery` (`Coordinatorsportalpage.jsx` retains upload-only access; `Admin.jsx` passes `allowAdminActions={true}`).
+   - Added Rename & Edit Details modal (`Pencil` trigger on album cards and open album toolbar, with `M to M -` folder prefix notice), destructive delete album/photo actions (including mobile-accessible photo tile delete buttons and Lightbox delete action), and optional description input/display with zero emojis.
+
+---
+
+### S5-#2 [2026-12-05] - Dedicated Contact Leads & Inquiries Page (`/admin/leads`) with 1-Click Call
+- **Type:** Feature / Admin Operations / UI
+- **Origin:** Backend (`SIB_backend`) & Frontend (`SIBapp` / `SIB_app_android`)
+- **Files:**
+  - `SIB_backend/src/schemas.mjs`
+  - `SIB_backend/src/pages/admin/AdminRoute.mjs`
+  - `src/Admin/Admin.jsx`
+  - `src/Admin/AdminLeads.jsx`
+  - `src/main.jsx`
+  - `changes made.md`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** Synced (`bad4aaf`)
+- [x] **Web (`SIBapp:main`):** Synced & Built (`npm run build`)
+- [x] **iOS (`SIBapp:feat/ios-build`):** Synced & Built (`npx cap sync ios`)
+- [x] **Android (`SIB_app_android:main`):** Synced & Built (`npx cap sync android`)
+
+#### Summary:
+1. **Admin Inquiry Endpoints (`AdminRoute.mjs`, `schemas.mjs`):**
+   - Expanded `inquirySchema.status` enum to `['new', 'read', 'replied', 'called', 'converted', 'archived']` and added `autoReplySent` boolean tracking.
+   - Added `requireAdmin`-protected `GET /admin/inquiries` (returning newest-first `inquiries` and status `counts`), `PUT /admin/inquiries/:id/status`, and `DELETE /admin/inquiries/:id`.
+2. **Dedicated `/admin/leads` Page (`AdminLeads.jsx`, `main.jsx`, `Admin.jsx`):**
+   - Added a "Contact Leads & Inquiries" card in `Admin.jsx` showing live `new` inquiry count and navigating to `/admin/leads` inside `<AdminRoute />`.
+   - Built `AdminLeads.jsx` with a focused "Add / Log New Lead" form (calling `POST /public/contact-us` to trigger instant auto-reply and immediately prepend the new lead) alongside a searchable, status-filterable Lead Details list featuring IST timestamps, `Auto-Reply Sent` badge, prominent 1-Click Call (`tel:`) action, quick status updates, email link, and delete confirmation.
+
+---
+
+### S5-#3 [2026-12-05] - Instant Auto-Reply Email & Admin 1-Click Call Notification on Contact Inquiries
+- **Type:** Feature / Email Automation
+- **Origin:** Backend (`SIB_backend`)
+- **Files:**
+  - `SIB_backend/src/pages/Auth/emailTemplates.mjs`
+  - `SIB_backend/src/pages/public/public.mjs`
+  - `changes made.md`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** Synced (`bad4aaf`)
+- [x] **Web (`SIBapp:main`):** Synced
+- [x] **iOS (`SIBapp:feat/ios-build`):** Synced
+- [x] **Android (`SIB_app_android:main`):** Synced
+
+#### Summary:
+1. **Branded Auto-Reply Template (`emailTemplates.mjs`):**
+   - Added `getContactAutoReplyTemplate` returning multipart `{ subject, text, html }` styled in SIB Navy (`#0a2342`) and Gold (`#d4b896`) with official logo, personalized greeting, inquiry summary, WhatsApp, 1-Click Call, and Portal CTAs, and zero emojis.
+2. **Concurrent Email Dispatch & Admin Call CTA (`public.mjs`):**
+   - Enhanced `POST /public/contact-us` admin notification email with a 1-Click Call (`tel:`) button alongside direct email reply.
+   - Dispatched both admin notification and submitter auto-reply emails via `Promise.allSettled`, persisting `autoReplySent: true` on success without failing the HTTP response if auto-reply encounters an error, and returning `{ success: true, inquiry, autoReplySent, message }`.
+
+---
+
+### S5-#4 [2026-12-05] - Per-Chapter Leadership Team Control Locked Strictly to Regional Admin
+- **Type:** Security / Role Governance / UI
+- **Origin:** Backend (`SIB_backend`) & Frontend (`SIBapp` / `SIB_app_android`)
+- **Files:**
+  - `SIB_backend/src/pages/admin/CoordinatorRoute.mjs`
+  - `src/MainPage/UpcomingEvents.jsx`
+  - `src/Admin/Components/ChapterLeadership.jsx`
+  - `src/Admin/Chapterdetails.jsx`
+  - `changes made.md`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** Synced (`bad4aaf`)
+- [x] **Web (`SIBapp:main`):** Synced & Built (`npm run build`)
+- [x] **iOS (`SIBapp:feat/ios-build`):** Synced & Built (`npx cap sync ios`)
+- [x] **Android (`SIB_app_android:main`):** Synced & Built (`npx cap sync android`)
+
+#### Summary:
+1. **Backend Leadership Route Hardening (`CoordinatorRoute.mjs`):**
+   - Guarded `POST /admin/coordinator/createcoordinators`, `PUT /admin/coordinator/updatecoordinatorsbyrole`, and `DELETE /admin/coordinator/deletecoordinators/:id` strictly with `requireAdmin` (returning `403` for non-admin users).
+   - Extended `GET /admin/coordinator/getcoordinators` to accept `?chapter_id=<id>` (guarded by admin check + ObjectId/chapter validation) for per-chapter Regional Admin inspection while preserving read-only `req.chapter._id` loading on the member Dashboard.
+   - Added optional `chapter_id` target and `'Not Assigned'` seat-clearing normalization to `PUT /admin/coordinator/updatecoordinatorsbyrole`.
+2. **Read-Only Member Dashboard (`UpcomingEvents.jsx`):**
+   - Removed all Leadership Team editing UI, `CoordinatorBulkEditModal`, `/dashboard/caneditevents` gating, and unused edit state/imports so Dashboard Leadership Team is strictly read-only.
+3. **Regional Admin Chapter Leadership Control (`ChapterLeadership.jsx`, `Chapterdetails.jsx`):**
+   - Created `ChapterLeadership` component scoped via `?chapter_id=` for both coordinators and chapter memberships, allowing Regional Admins to assign, search, or clear (`Not Assigned`) the 4 core roles (`President`, `VP`, `Secretary`, `Treasurer`) directly inside `Chapterdetails.jsx`.
 

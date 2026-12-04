@@ -1,12 +1,9 @@
-import { ArrowRight, Edit, Loader2, Calendar, MapPin, Clock, Users } from "lucide-react";
-import Events from "./Components/Events";
+import { ArrowRight, Loader2, Calendar, MapPin, Clock, Users } from "lucide-react";
 import useFetch from "../hooks/useFetch";
-import Loading from "../Components/Loading";
 import { useEffect, useState, useMemo } from "react";
 import { BiErrorCircle } from "react-icons/bi";
 import { EventsModal } from "../PresidentPortal/components/EventModal";
 import { useNavigate } from "react-router-dom";
-import CrossChapterSearch from "../Components/CrossSearch";
 
 // --- Helper: Date Formatter ---
 const formatDate = (dateString) => {
@@ -36,111 +33,6 @@ const formatDate = (dateString) => {
     full: `${day}${getSuffix(day)} ${month} ${year}`
   };
 };
-
-// --- Coordinator Bulk Edit Modal ---
-const DEFAULT_CORE_ROLES = ['President', 'VP', 'Secretary', 'Treasurer'];
-
-function CoordinatorBulkEditModal({ open, onClose, onSave, initial, loading, allProfiles }) {
-  const [coords, setCoords] = useState([]);
-
-  useEffect(() => {
-    if (initial && initial.length > 0) {
-      setCoords([...initial]);
-    } else {
-      setCoords(DEFAULT_CORE_ROLES.map(role => ({ role, name: "Not Assigned", _selectedUsername: "" })));
-    }
-  }, [initial]);
-
-  const handleChange = (index, value) => {
-    setCoords(prev =>
-      prev.map((c, i) => (i === index ? { ...c, name: value } : c))
-    );
-  };
-
-  if (!open) return null;
-
-  return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4 transition-all duration-300">
-      <div className="bg-white dark:bg-gray-900 rounded-t-3xl sm:rounded-2xl shadow-2xl max-w-md w-full p-6 animate-in slide-in-from-bottom duration-300">
-        <div className="w-12 h-1.5 bg-gray-200 dark:bg-gray-800 rounded-full mx-auto mb-4 sm:hidden" />
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white">Edit Team</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-        
-        <form onSubmit={e => {
-          e.preventDefault();
-          onSave(coords);
-        }} className="space-y-4 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
-          {coords.map((coord, idx) => (
-            <div key={coord.role} className="space-y-1.5">
-              <div className="bg-gray-50 dark:bg-gray-800/50 rounded-xl p-3 border border-gray-200 dark:border-gray-700">
-                <CrossChapterSearch
-                  label={`Select member for ${coord.role}`}
-                  value={coord._selectedUsername || (coord.name && coord.name !== "Not Assigned" ? coord.name : "")}
-                  onChange={(val) => {
-                    setCoords(prev => prev.map((c, i) => i === idx ? { ...c, _selectedUsername: val } : c));
-                  }}
-                  userstate={(rawUser) => {
-                    if (rawUser) {
-                      const formattedName = (rawUser.name || rawUser.display_name || rawUser.username || "").trim();
-                      handleChange(idx, formattedName);
-                    }
-                  }}
-                  offsubmit={true}
-                />
-                <div className="mt-2 text-xs font-bold text-amber-600 dark:text-amber-500 bg-amber-50 dark:bg-amber-900/30 px-3 py-2 rounded-lg flex items-center justify-between">
-                   <span>Selected Name:</span>
-                   <span className="text-gray-900 dark:text-white truncate max-w-[200px]">{coord.name && coord.name !== "Not Assigned" ? coord.name : "None"}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-          
-          <div className="flex gap-3 pt-6 mt-6 border-t border-gray-100 dark:border-gray-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-3.5 px-4 rounded-xl text-sm font-bold text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-all active:scale-95"
-              disabled={loading}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="flex-1 bg-amber-500 hover:bg-amber-600 text-white shadow-lg shadow-amber-500/30 py-3.5 px-4 rounded-xl text-sm font-bold transition-all transform active:scale-95 disabled:opacity-70"
-              disabled={loading}
-            >
-              {loading ? <Loader2 className="animate-spin mx-auto w-5 h-5" /> : "Update Team"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-
-// Helper to X icon since it was missing in imports
-const X = ({ className, ...props }) => (
-  <svg 
-    xmlns="http://www.w3.org/2000/svg" 
-    width="24" height="24" 
-    viewBox="0 0 24 24" 
-    fill="none" 
-    stroke="currentColor" 
-    strokeWidth="2" 
-    strokeLinecap="round" 
-    strokeLinejoin="round" 
-    className={className} 
-    {...props}
-  >
-    <line x1="18" y1="6" x2="6" y2="18"></line>
-    <line x1="6" y1="6" x2="18" y2="18"></line>
-  </svg>
-);
 
 // --- Schedule Card Component ---
 const ScheduleCard = ({ type, title, dateStr, time, location, iconColor }) => {
@@ -254,15 +146,9 @@ function UpcomingEvents() {
     { method: "GET", credentials: "include" }
   );
 
-  const { data: presidentData } = useFetch(
-    `${import.meta.env.VITE_BACKEND_SERVER}/dashboard/caneditevents`,
-    { method: "GET", credentials: "include" }
-  );
-
   const {
     data: allEvents,
     loading: allEventsLoading,
-    error: allEventsError,
   } = useFetch(
     `${import.meta.env.VITE_BACKEND_SERVER}/event/getallevents`,
     { method: "GET", credentials: "include" }
@@ -280,73 +166,45 @@ function UpcomingEvents() {
       : null, 
   [meetingData, meetingLoading, meetingError]);
 
-  const { data: allProfiles, loading: profilesLoading } = useFetch(
+  const { data: allProfiles } = useFetch(
     `${import.meta.env.VITE_BACKEND_SERVER}/profile/getallprofiles?sort=Name+A-Z&myChapterOnly=true`,
     { method: "GET", credentials: "include" }
   );
 
-  const canEdit = presidentData?.hasaccess === true;
-
   const [coordinators, setCoordinators] = useState([]);
   const [coordLoading, setCoordLoading] = useState(false);
   const [coordError, setCoordError] = useState(null);
-  const [editModalOpen, setEditModalOpen] = useState(false);
-  const [editSaving, setEditSaving] = useState(false);
-  const [coordSuccess, setCoordSuccess] = useState(null);
 
-  const loadCoordinators = async () => {
-    setCoordLoading(true);
-    setCoordError(null);
-    try {
-      const res = await fetch(
-        `${import.meta.env.VITE_BACKEND_SERVER}/admin/coordinator/getcoordinators`,
-        { method: "GET", credentials: "include" }
-      );
-      if (!res.ok) throw new Error("Failed to load coordinators");
-      const json = await res.json();
-      setCoordinators(Array.isArray(json) ? json : []);
-    } catch (err) {
-      setCoordError(err.message);
-    } finally {
-      setCoordLoading(false);
-    }
-  };
-
-  useEffect(() => { loadCoordinators(); }, []);
-
-  const handleEditClick = () => setEditModalOpen(true);
-
-  const handleSaveAll = async (edits) => {
-    setEditSaving(true);
-    setCoordError(null);
-    setCoordSuccess(null);
-    try {
-      await Promise.all(
-        edits.map((edit) =>
-          fetch(
-            `${import.meta.env.VITE_BACKEND_SERVER}/admin/coordinator/updatecoordinatorsbyrole`,
-            {
-              method: "PUT",
-              credentials: "include",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ name: edit.name, role: edit.role }),
-            }
-          ).then((res) => {
-            if (!res.ok) throw new Error(`Failed for ${edit.role}`);
-            return res;
-          })
-        )
-      );
-      setCoordSuccess("Team Updated Successfully");
-      setEditModalOpen(false);
-      await loadCoordinators();
-    } catch (err) {
-      setCoordError(err.message);
-    } finally {
-      setEditSaving(false);
-      setTimeout(() => setCoordSuccess(null), 3000);
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    const loadCoordinators = async () => {
+      setCoordLoading(true);
+      setCoordError(null);
+      try {
+        const res = await fetch(
+          `${import.meta.env.VITE_BACKEND_SERVER}/admin/coordinator/getcoordinators`,
+          { method: "GET", credentials: "include" }
+        );
+        if (!res.ok) throw new Error("Failed to load coordinators");
+        const json = await res.json();
+        if (!cancelled) {
+          setCoordinators(Array.isArray(json) ? json : []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setCoordError(err.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setCoordLoading(false);
+        }
+      }
+    };
+    loadCoordinators();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const hasEvent = !!currentEvent;
   const hasMeeting = !!currentMeeting;
@@ -430,15 +288,6 @@ function UpcomingEvents() {
               <p className="text-[9px] sm:text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest">The Core Team</p>
             </div>
           </div>
-          
-          {canEdit && (
-            <button 
-              onClick={handleEditClick}
-              className="p-2 rounded-xl text-gray-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 active:scale-90 transition-all border border-transparent hover:border-amber-100 dark:hover:border-amber-800"
-            >
-              <Edit size="18" />
-            </button>
-          )}
         </div>
 
         <div className="p-5">
@@ -453,12 +302,6 @@ function UpcomingEvents() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {coordSuccess && (
-                <div className="col-span-full p-3 rounded-xl bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 text-[11px] font-bold uppercase tracking-widest text-center animate-in fade-in slide-in-from-top-2 duration-500 border border-green-100 dark:border-green-800">
-                  {coordSuccess}
-                </div>
-              )}
-              
               {coordinators.map((coord, i) => {
                 const nameMatch = coord.name?.trim().toLowerCase();
                 const matchedProfile = allProfiles?.find((p) => {
@@ -496,15 +339,6 @@ function UpcomingEvents() {
           onClose={() => setIsModalOpen(false)}
         />
       )}
-      
-      <CoordinatorBulkEditModal
-        open={editModalOpen}
-        onClose={() => setEditModalOpen(false)}
-        onSave={handleSaveAll}
-        initial={coordinators}
-        loading={editSaving}
-        allProfiles={allProfiles}
-      />
     </div>
   );
 }

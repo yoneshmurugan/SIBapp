@@ -44,6 +44,7 @@ import Album from './src1/MainPage/Album/Album';
 import EventsMeetingsPage from './src1/MainPage/Eventsmeetings/Events';
 import ExistingSession from './hooks/ExistingSession';
 import Admin from './Admin/Admin';
+import AdminLeads from './Admin/AdminLeads';
 import AdminRoute from './hooks/AdminRoute';
 import ChapterDetails from './Admin/Chapterdetails.jsx';
 import PrivacyPanel from "./Settings/components/PrivacyPanel";
@@ -76,6 +77,7 @@ const router = createBrowserRouter([
     element: <AdminRoute />,
     children: [
       { path: '/admin', element: <Admin /> },
+      { path: '/admin/leads', element: <AdminLeads /> },
       { path: '/chapterdetails/:id', element: <ChapterDetails /> },
     ]
   },
