@@ -1,4 +1,5 @@
 import ChapterStat from './Components/ChapterStat';
+import ChapterLeadership from './Components/ChapterLeadership';
 import CreatePresidentForm from './Components/CreatePresident';
 import PresidentRoleManagement from './Components/PresidentRole';
 import MemberDetailes from './Components/Memberdetails';
@@ -38,6 +39,9 @@ const ChapterDetails = () => {
                 </h1>
             </div>
             <ChapterStat chapterid={id} />
+            <div className="mb-8">
+                <ChapterLeadership chapterId={chapter?._id || id} chapterName={chapter?.chapter_name} />
+            </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="w-full">
                     <CreatePresidentForm chapterName={chapter ? chapter.chapter_name : ""} />
