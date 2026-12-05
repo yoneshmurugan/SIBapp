@@ -46,6 +46,10 @@ Tracks changes across the 3 production workspaces:
 | S5-#2 | 2026-12-05 | Dedicated Contact Leads & Inquiries Page (`/admin/leads`) with 1-Click Call | [x] Synced | [x] Synced | [x] Synced |
 | S5-#3 | 2026-12-05 | Instant Auto-Reply Email & Admin 1-Click Call Notification on Contact Inquiries | [x] Synced | [x] Synced | [x] Synced |
 | S5-#4 | 2026-12-05 | Per-Chapter Leadership Team Control Locked Strictly to Regional Admin | [x] Synced | [x] Synced | [x] Synced |
+| S6-#1 | 2026-12-05 | Sign-In Phone \| Email Toggle & Android IME / WindowInsets / Push-Resume Fixes | [x] Synced | [x] Synced | [x] Synced |
+| S6-#2 | 2026-12-05 | Regional Admin Edit Member Details (Username & Email) + Automated Reset Link Mail | [x] Synced | [x] Synced | [x] Synced |
+| S6-#3 | 2026-12-05 | Global Case-Insensitive Username Uniqueness & Atomic Member Creation (`POST /admin/create-member`) | [x] Synced | [x] Synced | [x] Synced |
+| S6-#4 | 2026-12-05 | Firebase-First Member Deletion (`DELETE /admin/user`) & Slip Preservation Warning | [x] Synced | [x] Synced | [x] Synced |
 
 ---
 
@@ -1354,4 +1358,112 @@ Tracks changes across the 3 production workspaces:
    - Removed all Leadership Team editing UI, `CoordinatorBulkEditModal`, `/dashboard/caneditevents` gating, and unused edit state/imports so Dashboard Leadership Team is strictly read-only.
 3. **Regional Admin Chapter Leadership Control (`ChapterLeadership.jsx`, `Chapterdetails.jsx`):**
    - Created `ChapterLeadership` component scoped via `?chapter_id=` for both coordinators and chapter memberships, allowing Regional Admins to assign, search, or clear (`Not Assigned`) the 4 core roles (`President`, `VP`, `Secretary`, `Treasurer`) directly inside `Chapterdetails.jsx`.
+
+---
+
+## Session 6 Change Log (Track 1 & Track 2)
+
+### S6-#1 [2026-12-05] - Sign-In Phone | Email Toggle & Android IME / WindowInsets / Push-Resume Fixes
+- **Type:** Bug Fix / Mobile UX / Keyboard & Lifecycle
+- **Origin:** Web (`SIBapp:main`) & Android (`SIB_app_android:main`)
+- **Files:**
+  - `src/SigninPage/SignInForm.jsx`
+  - `src/SigninPage/components/TextField.jsx`
+  - `src/SigninPage/components/PasswordField.jsx`
+  - `src/hooks/usePushNotifications.jsx` (`SIB_app_android` & `SIBapp:feat/ios-build`)
+  - `android/app/src/main/java/com/senguntharinbusiness/www/MainActivity.java` (`SIB_app_android`)
+  - `changes made.md`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** N/A (Frontend & Native Android/iOS)
+- [x] **Web (`SIBapp:main`):** Synced & Built (`npm run build`)
+- [x] **iOS (`SIBapp:feat/ios-build`):** Synced & Built (`npx cap sync ios`)
+- [x] **Android (`SIB_app_android:main`):** Synced & Built (`npx cap sync android` + Gradle javac)
+
+#### Summary:
+1. **Phone | Email Segmented Sign-In Toggle (`SignInForm.jsx`):**
+   - Added a zero-emoji **Phone Number | Email** segmented toggle above the identifier field, defaulting to **Phone Number** (`type="tel"`, `inputMode="tel"`, `autoComplete="tel"`, `autoCorrect="off"`, `autoCapitalize="none"`, `spellCheck={false}`) so mobile keyboards open the numeric dialpad directly.
+   - **Email** mode configures `type="email"`, `inputMode="email"`, `autoComplete="email"`; entering or pasting `@` in Phone mode automatically switches to Email mode without losing input.
+   - Preserved platform-specific sign-in behavior (Biometric login & credential saving in Android and iOS; standard web login in Web).
+2. **Composition-Safe Inputs (`TextField.jsx`, `PasswordField.jsx`):**
+   - Added `inputMode`, `autoCorrect`, `autoCapitalize`, and `spellCheck` props, replaced `transition-all` with `transition-colors`, and implemented `defaultValue` + `isComposingRef` + `pendingValuesRef` handling so fast Android WebView keystrokes and active IME compositions are never overwritten (`onCompositionEnd` immediately syncs `onChange`).
+3. **Android WindowInsets & IME Preservation (`MainActivity.java`):**
+   - Attached `setOnApplyWindowInsetsListener` to `(View) content.getParent()`, applied `systemBars() | displayCutout()` padding with `imeVisible ? 0 : bars.bottom`, and returned a `WindowInsetsCompat.Builder` clearing only consumed system bar / cutout insets instead of `WindowInsetsCompat.CONSUMED` so `ime()` insets remain intact for Capacitor `SystemBars` and `@capacitor/keyboard`.
+4. **Push Notification Resume Stability (`usePushNotifications.jsx`):**
+   - Replaced `fcmToken` `useState` with `useRef` to eliminate unnecessary `AppRoot` / `<Outlet />` re-renders on resume, and added an in-flight guard plus 15-second resume cooldown and permission-change check around `appStateChange` / `initNativePush`.
+
+---
+
+### S6-#2 [2026-12-05] - Regional Admin Edit Email & Username Modal + Automated Reset Link Mail
+- **Type:** Feature / Admin Operations / Email Automation
+- **Origin:** Backend (`SIB_backend`) & Frontend (`SIBapp:main`)
+- **Files:**
+  - `SIB_backend/src/pages/Auth/emailTemplates.mjs`
+  - `SIB_backend/src/pages/admin/AdminRoute.mjs`
+  - `src/Admin/Components/PresidentRole.jsx`
+  - `changes made.md`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** Synced (`8dea4df`)
+- [x] **Web (`SIBapp:main`):** Synced & Built (`npm run build`)
+- [x] **iOS (`SIBapp:feat/ios-build`):** Synced & Built (`npx cap sync ios`)
+- [x] **Android (`SIB_app_android:main`):** Synced & Built (`npx cap sync android`)
+
+#### Summary:
+1. **Email-Updated Reset Notification Template (`emailTemplates.mjs`):**
+   - Added `getEmailUpdatedResetTemplate({ username, newEmail, resetLink })` returning pure-ASCII multipart `{ subject, text, html }` with SIB branding, informing the member of their updated login email, providing a one-click `Set / Reset Password` button (`resetLink`), and noting their existing password remains valid if already set.
+2. **Backend Email & Username Update Routes (`AdminRoute.mjs`):**
+   - Added `PUT /admin/change-email` (`requireAdmin`): validates/normalizes `new_email`, checks MongoDB `User` and Firebase `getUserByEmail` uniqueness (`409` on conflict), updates Firebase Auth email first and MongoDB `User.email` second (with Firebase rollback on DB failure while preserving `User._id` so all past slips remain linked), generates a Firebase password reset link, and dispatches `getEmailUpdatedResetTemplate` via Nodemailer.
+   - Hardened `PUT /admin/change-username` (`requireAdmin`): trims and validates 2-50 char length, checks case-insensitive uniqueness (`409`), syncs Firebase `displayName` and MongoDB `User.username`, and removed accidental `MemberProfile` constructor output from JSON.
+3. **Unified Edit Member Details Modal (`PresidentRole.jsx`):**
+   - Replaced `window.prompt` with an **Edit Member Details** modal on both desktop table rows and mobile member cards (with click propagation guards), supporting **Username** and **Email Address** edits, inline `409` / validation error reporting without closing the modal, and immediate local state updates.
+
+---
+
+### S6-#3 [2026-12-05] - Global Case-Insensitive Username Uniqueness & Atomic Member Creation (`POST /admin/create-member`)
+- **Type:** Data Integrity / Security / Backend & Admin UI
+- **Origin:** Backend (`SIB_backend`) & Frontend (`SIBapp:main`)
+- **Files:**
+  - `SIB_backend/src/schemas.mjs`
+  - `SIB_backend/src/pages/Auth/routes.mjs`
+  - `SIB_backend/src/pages/admin/AdminRoute.mjs`
+  - `src/Admin/Components/CreatePresident.jsx`
+  - `changes made.md`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** Synced (`8dea4df`)
+- [x] **Web (`SIBapp:main`):** Synced & Built (`npm run build`)
+- [x] **iOS (`SIBapp:feat/ios-build`):** Synced & Built (`npx cap sync ios`)
+- [x] **Android (`SIB_app_android:main`):** Synced & Built (`npx cap sync android`)
+
+#### Summary:
+1. **MongoDB Collation Unique Index & Signup Protection (`schemas.mjs`, `routes.mjs`):**
+   - Enabled `trim: true` on `userSchema.username` and `userSchema.email`, and added a case-insensitive unique collation index `{ username: 1 }` (`locale: 'en', strength: 2`) verified across all 336 users with zero conflicts.
+   - Hardened `POST /auth/signup` to trim inputs, reject case-insensitive duplicate usernames and duplicate emails (`409`) prior to Firebase user creation, and delete the Firebase Auth user if MongoDB `User.save()` fails.
+2. **Atomic Regional Admin Member Creation (`AdminRoute.mjs`, `CreatePresident.jsx`):**
+   - Added `requireAdmin`-protected `POST /admin/create-member` validating inputs, enforcing case-insensitive uniqueness (`409`), resolving the target Chapter (`404` if missing), computing safe numeric `SIB<N>` IDs, and executing Firebase Auth -> MongoDB `User` -> MongoDB `Membership` with full rollback of Firebase and `User` on failure before sending welcome credentials.
+   - Updated `CreatePresident.jsx` to trim fields, validate lengths cleanly, and submit a single atomic `POST /admin/create-member` request instead of separate `/auth/signup` and `/chapter/membership/createpresident` calls.
+
+---
+
+### S6-#4 [2026-12-05] - Firebase-First `DELETE /admin/user` & Slip Preservation Warning
+- **Type:** Data Integrity / Admin Safeguard
+- **Origin:** Backend (`SIB_backend`) & Frontend (`SIBapp:main`)
+- **Files:**
+  - `SIB_backend/src/pages/admin/AdminRoute.mjs`
+  - `src/Admin/Components/PresidentRole.jsx`
+  - `changes made.md`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** Synced (`8dea4df`)
+- [x] **Web (`SIBapp:main`):** Synced & Built (`npm run build`)
+- [x] **iOS (`SIBapp:feat/ios-build`):** Synced & Built (`npx cap sync ios`)
+- [x] **Android (`SIB_app_android:main`):** Synced & Built (`npx cap sync android`)
+
+#### Summary:
+1. **Firebase-First Cascade Deletion (`AdminRoute.mjs`):**
+   - Guarded `DELETE /admin/user` with `requireAdmin` and ordered cleanup to delete Firebase Auth first (`admin.auth().deleteUser`, tolerating `auth/user-not-found`), followed by `MemberProfile.deleteOne`, `User` deletion, and `Membership` deletion.
+2. **Confirm Deletion Slip Warning (`PresidentRole.jsx`):**
+   - Updated the **Confirm Deletion** modal copy to warn Regional Admins that permanent deletion causes past Referrals, TYFTB, and M2M slips to display `"Unknown"`, recommending **Edit** for name/email corrections or **Suspend** to preserve slip history.
+
 

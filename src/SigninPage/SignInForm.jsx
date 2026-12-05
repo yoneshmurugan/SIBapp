@@ -5,13 +5,14 @@ import Alert from "./components/Alert";
 import BiometricButton from "./components/BiometricButton";
 import { saveCredentialsForBiometric } from "./services/biometricService";
 import { validateIdentifier, validatePassword } from "./utils/validators";
-import { Loader2 } from "lucide-react";
+import { Loader2, Mail, Phone } from "lucide-react";
 
 import { getAuth, signInWithEmailAndPassword } from "firebase/auth";
 import { app } from "../firebase";
 import { useNavigate } from "react-router-dom";
 
 export default function SignInForm() {
+  const [loginMode, setLoginMode] = useState("phone");
   const [values, setValues] = useState({ identifier: "", password: "" });
   const [errors, setErrors] = useState({ identifier: "", password: "" });
   const [globalError, setGlobalError] = useState("");
@@ -20,15 +21,41 @@ export default function SignInForm() {
   const auth = getAuth(app);
   const navigate = useNavigate();
 
-  const onChange = (e) => {
-    const { id, value } = e.target;
-    setValues((v) => ({ ...v, [id]: value }));
-    setErrors((e) => ({ ...e, [id]: "" }));
+  const handleModeSwitch = (nextMode) => {
+    if (nextMode === loginMode) return;
+    setLoginMode(nextMode);
+    setValues((v) => ({ ...v, identifier: "" }));
+    setErrors((err) => ({ ...err, identifier: "" }));
+    setGlobalError("");
   };
 
-  const validate = () => {
-    const idErr = validateIdentifier(values.identifier);
-    const passErr = validatePassword(values.password);
+  const onChange = (e) => {
+    const { id, value } = e.target;
+    if (id === "identifier" && loginMode === "phone" && value.includes("@")) {
+      setLoginMode("email");
+    }
+    setValues((v) => ({ ...v, [id]: value }));
+    setErrors((err) => ({ ...err, [id]: "" }));
+  };
+
+  const validate = (rawIdentifier = values.identifier, rawPassword = values.password) => {
+    const trimmed = rawIdentifier.trim();
+    const effectiveMode = trimmed.includes("@") ? "email" : loginMode;
+    let idErr = "";
+
+    if (!trimmed) {
+      idErr = effectiveMode === "phone"
+        ? "Phone number is required"
+        : "Email address is required";
+    } else if (effectiveMode === "phone") {
+      if (validateIdentifier(trimmed)) {
+        idErr = "Enter a valid phone number";
+      }
+    } else if (!/\S+@\S+\.\S+/.test(trimmed) || validateIdentifier(trimmed)) {
+      idErr = "Enter a valid email address";
+    }
+
+    const passErr = validatePassword(rawPassword);
     setErrors({ identifier: idErr, password: passErr });
     return !idErr && !passErr;
   };
@@ -98,8 +125,24 @@ export default function SignInForm() {
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
-    await executeLogin(values.identifier, values.password);
+
+    const formElements = e.currentTarget.elements;
+    const liveIdentifier = typeof formElements?.identifier?.value === "string"
+      ? formElements.identifier.value
+      : values.identifier;
+    const livePassword = typeof formElements?.password?.value === "string"
+      ? formElements.password.value
+      : values.password;
+
+    if (liveIdentifier !== values.identifier || livePassword !== values.password) {
+      if (loginMode === "phone" && liveIdentifier.includes("@")) {
+        setLoginMode("email");
+      }
+      setValues({ identifier: liveIdentifier, password: livePassword });
+    }
+
+    if (!validate(liveIdentifier, livePassword)) return;
+    await executeLogin(liveIdentifier, livePassword);
   };
 
   const handleBiometricAuthSuccess = async (credentials) => {
@@ -107,6 +150,7 @@ export default function SignInForm() {
       setGlobalError("No saved credentials found. Please sign in with your email or phone and password once first.");
       return;
     }
+    setLoginMode(credentials.username.includes("@") ? "email" : "phone");
     setValues({
       identifier: credentials.username,
       password: credentials.password,
@@ -121,6 +165,8 @@ export default function SignInForm() {
     }
   };
 
+  const isPhoneMode = loginMode === "phone";
+
   return (
     <form
       onSubmit={onSubmit}
@@ -131,15 +177,54 @@ export default function SignInForm() {
     >
       {globalError && <Alert tone="error" message={globalError} id="form-alert" />}
 
+      <div
+        role="tablist"
+        aria-label="Sign in method"
+        className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 dark:bg-gray-800 p-1 border border-gray-200 dark:border-gray-700"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isPhoneMode}
+          onClick={() => handleModeSwitch("phone")}
+          className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            isPhoneMode
+              ? "bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm"
+              : "text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200"
+          }`}
+        >
+          <Phone size={15} />
+          <span>Phone Number</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!isPhoneMode}
+          onClick={() => handleModeSwitch("email")}
+          className={`flex items-center justify-center gap-1.5 rounded-lg py-2 px-3 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            !isPhoneMode
+              ? "bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm"
+              : "text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200"
+          }`}
+        >
+          <Mail size={15} />
+          <span>Email</span>
+        </button>
+      </div>
+
       <TextField
         id="identifier"
-        label="Email or Phone Number"
-        type="text"
-        placeholder="e.g. member@example.com or 9876543210"
+        label={isPhoneMode ? "Phone Number" : "Email Address"}
+        type={isPhoneMode ? "tel" : "email"}
+        inputMode={isPhoneMode ? "tel" : "email"}
+        placeholder={isPhoneMode ? "Enter 10-digit mobile number" : "Enter email address"}
         value={values.identifier}
         onChange={onChange}
         error={errors.identifier}
-        autoComplete="username"
+        autoComplete={isPhoneMode ? "tel" : "email"}
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
       />
 
       <PasswordField
@@ -149,6 +234,9 @@ export default function SignInForm() {
         onChange={onChange}
         error={errors.password}
         autoComplete="current-password"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
       />
 
       <div className="flex items-center justify-end w-full pt-1">
@@ -164,7 +252,7 @@ export default function SignInForm() {
       <button
         type="submit"
         disabled={loading}
-        className="mt-2 w-full flex items-center justify-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-500 active:bg-amber-600 text-gray-950 font-bold py-2.5 px-4 text-sm transition-all duration-200 shadow-sm disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+        className="mt-2 w-full flex items-center justify-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-500 active:bg-amber-600 text-gray-950 font-bold py-2.5 px-4 text-sm transition-colors duration-200 shadow-sm disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
       >
         {loading ? (
           <>
