@@ -22,12 +22,13 @@ export default function CreatePresidentForm({chapterName = null}) {
     const [touched, setTouched] = useState({});
     const [loading, setLoading] = useState(false);
     const [apiError, setApiError] = useState("");
-    const [showSuccess, setShowSuccess] = useState(false);
+    const [successMessage, setSuccessMessage] = useState("");
 
     function getDefaultPassword(username, phone) {
+        const trimmedUsername = username.trim();
         const last4 = phone.replace(/\D/g, "").slice(-4);
-        if (!username || last4.length < 4) return "";
-        const namePart = username.charAt(0).toUpperCase() + username.slice(1);
+        if (!trimmedUsername || last4.length < 4) return "";
+        const namePart = trimmedUsername.charAt(0).toUpperCase() + trimmedUsername.slice(1);
         return `${namePart}@${last4}`;
     }
 
@@ -47,9 +48,15 @@ export default function CreatePresidentForm({chapterName = null}) {
     }
 
     function isValid(field) {
-        if (field === "username") return form.username.length >= 3;
+        if (field === "username") {
+            const trimmed = form.username.trim();
+            return trimmed.length >= 3 && trimmed.length <= 50;
+        }
         if (field === "password") return form.password.length >= 6;
-        if (field === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email);
+        if (field === "email") {
+            const trimmed = form.email.trim();
+            return trimmed.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+        }
         if (field === "phone") return /^[6-9]\d{9}$/.test(form.phone.replace(/\D/g, ""));
         if (field === "role") return !!form.role;
         return true;
@@ -68,6 +75,7 @@ export default function CreatePresidentForm({chapterName = null}) {
     async function handleSubmit(e) {
         e.preventDefault();
         setApiError("");
+        setSuccessMessage("");
         if (!isFormValid()) {
             setTouched({
                 username: true,
@@ -80,45 +88,28 @@ export default function CreatePresidentForm({chapterName = null}) {
         }
         setLoading(true);
 
+        const trimmedUsername = form.username.trim();
+        const trimmedEmail = form.email.trim();
+        const phoneDigits = form.phone.replace(/\D/g, "");
+        const generatedPassword = getDefaultPassword(trimmedUsername, phoneDigits);
+
         try {
-            const signupRes = await fetch(
-                `${import.meta.env.VITE_BACKEND_SERVER}/auth/signup`,
-                {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        email: form.email,
-                        password: form.password,
-                        username: form.username,
-                        phone_number: "+91" + form.phone.replace(/\D/g, ""),
-                        status: true
-                    })
-                }
-            );
-            let signupJson;
-            try {
-                signupJson = await signupRes.json();
-            } catch (jsonErr) {
-                throw new Error("Failed to parse signup response");
-            }
-
-            if (!signupRes.ok || !signupJson || !signupJson.uid) {
-                throw new Error((signupJson && (signupJson.message || signupJson.error)) || "Registration failed");
-            }
-
             const now = new Date();
             const renewal = addMonths(now, 6);
 
-            const membershipRes = await fetch(
-                `${import.meta.env.VITE_BACKEND_SERVER}/chapter/membership/createpresident`,
+            const createRes = await fetch(
+                `${import.meta.env.VITE_BACKEND_SERVER}/admin/create-member`,
                 {
                     method: "POST",
                     credentials: "include",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                        password: form.password,
-                        username: form.username,
+                        email: trimmedEmail,
+                        password: generatedPassword,
+                        username: trimmedUsername,
+                        phone_number: `+91${phoneDigits}`,
                         role: form.role,
+                        status: true,
                         membership_status: true,
                         chapter_name: chapterName ? chapterName : "",
                         join_date: toISODate(now),
@@ -126,19 +117,23 @@ export default function CreatePresidentForm({chapterName = null}) {
                     })
                 }
             );
-            let membershipJson;
+            let createJson;
             try {
-                membershipJson = await membershipRes.json();
-            } catch (jsonErr) {
-                throw new Error("Failed to parse membership response");
+                createJson = await createRes.json();
+            } catch {
+                throw new Error("Failed to parse server response");
             }
 
-            if (!membershipRes.ok) {
-                throw new Error((membershipJson && (membershipJson.message || membershipJson.error)) || "Membership creation failed");
+            if (!createRes.ok) {
+                const serverError = createJson && (createJson.error || createJson.message);
+                if (createRes.status === 409) {
+                    throw new Error(serverError || "Username or email is already registered.");
+                }
+                throw new Error(serverError || "Member creation failed");
             }
 
             const payload = {
-                receiver: form.username,
+                receiver: trimmedUsername,
                 header: "Welcome to SIB Platform!",
                 content: `Hello and welcome to the Sengunthar In Business family! Your account has been created successfully. You can now log in to access all features and participate in chapter activities. If you have any questions or need assistance, feel free to reach out to support.`
             };
@@ -157,8 +152,12 @@ export default function CreatePresidentForm({chapterName = null}) {
                 // Optionally log notification error, but do not block user creation
                 console.error("Notification error:", notifyErr);
             }
-            setShowSuccess(true);
-            setTimeout(() => setShowSuccess(false), 2500);
+            setSuccessMessage(
+                createJson?.emailSent === false
+                    ? "Member created successfully, but the credentials email could not be sent."
+                    : "Member created successfully!"
+            );
+            setTimeout(() => setSuccessMessage(""), 3500);
             setForm({
                 username: "",
                 password: "",
@@ -176,7 +175,7 @@ export default function CreatePresidentForm({chapterName = null}) {
 
     return (
         <div className="w-full max-w-full mx-auto bg-white dark:bg-gray-900 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-800 p-6 sm:p-8">
-            <form onSubmit={handleSubmit}>
+            <form noValidate onSubmit={handleSubmit}>
                 <h1 className="text-2xl md:text-3xl font-bold text-center mb-1 text-gray-900 dark:text-gray-50">
                     Create New Member
                 </h1>
@@ -193,12 +192,16 @@ export default function CreatePresidentForm({chapterName = null}) {
                         ${touched.username ? (isValid("username") ? "border-green-400" : "border-red-400") : "border-gray-300 dark:border-gray-700"}
                         `}
                         type="text"
+                        maxLength={50}
                         autoFocus
                         autoComplete="off"
                         value={form.username}
                         onChange={e => handleChange("username", e.target.value)}
                         disabled={loading}
                     />
+                    {touched.username && !isValid("username") && (
+                        <p className="text-xs text-red-500 mt-1">Username must be between 3 and 50 characters.</p>
+                    )}
                 </div>
 
                 <div className="mb-3">
@@ -210,11 +213,15 @@ export default function CreatePresidentForm({chapterName = null}) {
                         ${touched.email ? (isValid("email") ? "border-green-400" : "border-red-400") : "border-gray-300 dark:border-gray-700"}
                     `}
                         type="email"
+                        maxLength={100}
                         value={form.email}
                         onChange={e => handleChange("email", e.target.value)}
                         placeholder="example@email.com"
                         disabled={loading}
                     />
+                    {touched.email && !isValid("email") && (
+                        <p className="text-xs text-red-500 mt-1">Please enter a valid email address.</p>
+                    )}
                 </div>
 
                 <div className="mb-3">
@@ -283,17 +290,17 @@ export default function CreatePresidentForm({chapterName = null}) {
                 <div className="text-xs text-center text-gray-500 dark:text-gray-400 mt-4">
                     All fields are required
                 </div>
-                <div className="text-md text-center text-gray-200 dark:text-gray-400 mt-4">
-                    Note*: User credentials will be sent to the user by the system.
+                <div className="text-sm text-center text-gray-500 dark:text-gray-400 mt-4">
+                    Note: User credentials will be sent to the user by the system.
                 </div>
                 {apiError && (
-                    <div className="mt-4 text-center text-red-600 dark:text-red-400 font-semibold whitespace-pre-wrap">
+                    <div className="mt-4 p-3 rounded-lg bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-center text-sm text-red-700 dark:text-red-300 font-semibold whitespace-pre-wrap">
                         {apiError}
                     </div>
                 )}
-                {showSuccess && (
-                    <div className="mt-4 text-green-600 dark:text-green-400 text-center font-semibold">
-                        Member created successfully!
+                {successMessage && (
+                    <div className="mt-4 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-center text-sm font-semibold">
+                        {successMessage}
                     </div>
                 )}
             </form>
