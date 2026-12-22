@@ -174,7 +174,7 @@ const ReferralSlipModal = ({
               <div className="flex items-center gap-2">
                 <AlertCircle className="w-5 h-5" />
                 <span className={`px-3 py-1 rounded-full text-sm font-bold ${colors.hotBadge}`}>
-                  🔥 {slipData.hot}
+                  {slipData.hot}
                 </span>
               </div>
             </div>
@@ -320,19 +320,6 @@ const ReferralSlipModal = ({
           </button>
         </div>
       </div>
-
-      {/* Print Styles */}
-      <style jsx>{`
-        @media print {
-          body {
-            background: white;
-          }
-          .fixed {
-            position: static !important;
-            background: white !important;
-          }
-        }
-      `}</style>
     </>
   );
 };

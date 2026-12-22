@@ -11,49 +11,62 @@ function Meetings() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let running = true;
+    const controller = new AbortController();
     async function fetchMeetings() {
       setLoading(true);
       try {
         const res = await fetch(
           `${import.meta.env.VITE_BACKEND_SERVER}/meeting/attendance/getattendanceofmine`,
-          { credentials: "include" }
+          { credentials: "include", signal: controller.signal }
         );
         if (!res.ok) throw new Error("Failed to fetch meetings");
         const data = await res.json();
-        if (running) setRawMeetings(Array.isArray(data) ? data : []);
+        if (!controller.signal.aborted) setRawMeetings(Array.isArray(data) ? data : []);
       } catch (e) {
-        if (running) setRawMeetings([]);
+        if (e.name === "AbortError") return;
+        if (!controller.signal.aborted) setRawMeetings([]);
       } finally {
-        if (running) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
     fetchMeetings();
-    return () => { running = false; };
+    return () => { controller.abort(); };
   }, []);
+
+  const toIstDateKey = (date) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
 
   const mappedData = useMemo(
     () =>
       rawMeetings
         .filter(Boolean)
-        .map(r => ({
-          id: r._id ?? "",
-          date: r.meeting?.meeting_date
-            ? new Date(r.meeting.meeting_date).toISOString().slice(0, 10)
-            : "",
-          meetingDate: r.meeting?.meeting_date
-            ? new Date(r.meeting.meeting_date).toLocaleDateString()
-            : "",
-          title: r.meeting?.title ?? "",
-          location: r.meeting?.location ?? "",
-          meetingType: r.meeting?.meeting_type
-            ? r.meeting.meeting_type.charAt(0).toUpperCase() + r.meeting.meeting_type.slice(1)
-            : "",
-          duration: r.meeting?.duration ?? "",
-          status: r.attendance_status ?? "",
-          attendanceStatus:
-            r.attendance_status === "present" ? "Present" : "Absent",
-        })),
+        .map((r, idx) => {
+          const rawDate = r.meeting?.meeting_date;
+          const dateObj = rawDate ? new Date(rawDate) : null;
+          const valid = dateObj && Number.isFinite(dateObj.getTime());
+          return {
+            id: r._id || `meeting-${idx}`,
+            date: valid ? toIstDateKey(dateObj) : "",
+            sortTs: valid ? dateObj.getTime() : 0,
+            meetingDate: valid
+              ? dateObj.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })
+              : "",
+            title: r.meeting?.title ?? "",
+            location: r.meeting?.location ?? "",
+            meetingType: r.meeting?.meeting_type
+              ? r.meeting.meeting_type.charAt(0).toUpperCase() + r.meeting.meeting_type.slice(1)
+              : "",
+            duration: r.meeting?.duration ?? "",
+            status: r.attendance_status ?? "",
+            attendanceStatus:
+              r.attendance_status === "present" ? "Present" : "Absent",
+          };
+        }),
     [rawMeetings]
   );
 
@@ -70,17 +83,13 @@ function Meetings() {
           now.getMonth() - 1,
           now.getDate()
         );
-        filtered = filtered.filter(m => {
-          const d = new Date(m.date);
-          return d >= cutoff;
-        });
+        const cutoffKey = toIstDateKey(cutoff);
+        filtered = filtered.filter(m => Boolean(m.date) && m.date >= cutoffKey);
       } else if (filterState.daterange === "Last 90 Days") {
         const cutoff = new Date(now);
         cutoff.setDate(cutoff.getDate() - 90);
-        filtered = filtered.filter(m => {
-          const d = new Date(m.date);
-          return d >= cutoff;
-        });
+        const cutoffKey = toIstDateKey(cutoff);
+        filtered = filtered.filter(m => Boolean(m.date) && m.date >= cutoffKey);
       }
     }
     if (
@@ -110,7 +119,7 @@ function Meetings() {
       let streak = 0, maxStreak = 0, prevPresent = false;
       mappedData
         .slice()
-        .sort((a, b) => new Date(a.date) - new Date(b.date))
+        .sort((a, b) => a.sortTs - b.sortTs)
         .forEach(m => {
           if (m.status === "present") {
             streak = prevPresent ? streak + 1 : 1;

@@ -76,7 +76,7 @@ const MemberList = ({ members }) => {
             member={{
               profile_image_url: member.profile_image_url,
               blood_group: member.blood_group,
-              username: member.user.username,
+              username: member.user?.username || "Unknown",
               company_name: member.company_name,
               verticals: Array.isArray(member.vertical_ids) && member.vertical_ids.length > 0 
                 ? member.vertical_ids[0] 
@@ -100,7 +100,7 @@ const MemberList = ({ members }) => {
               services: member.services,
               all_verticals: Array.isArray(member.vertical_ids) ? member.vertical_ids : (Array.isArray(member.verticals) ? member.verticals : [member.verticals])
             }}
-            link={`https://senguntharinbusiness.com/profile/${member._id}?user=${member.user._id}`}
+            link={`/profile/${member._id}?user=${member.user?._id ?? ""}`}
           />
         ))}
       </div>

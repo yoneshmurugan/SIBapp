@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { HiSearch } from "react-icons/hi";
 import { ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import useFetch from "../../hooks/useFetch";
 
 function capitalize(str) {
   if (!str) return "";
@@ -11,44 +12,37 @@ export default function MemberRoleManagement() {
   const [members, setMembers] = useState([]);
   const [selected, setSelected] = useState([]);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  const { data: membershipsData, loading, error: fetchError } = useFetch(
+    `${import.meta.env.VITE_BACKEND_SERVER}/chapter/membership/getallmemberships`,
+    { method: "GET", credentials: "include" }
+  );
+
   useEffect(() => {
-    fetchMembers();
-    async function fetchMembers() {
-      setLoading(true);
-      setError("");
-      try {
-        const res = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/chapter/membership/getallmemberships`, {
-          credentials: "include"
-        });
-        const data = await res.json();
-        setMembers(
-          Array.isArray(data)
-            ? data.map(item => ({
-                id: item._id,
-                membership_id: item._id,
-                name: item.user?.username || "Unknown",
-                email: item.user?.email || "",
-                role: item.role ? capitalize(item.role) : "Member",
-                originalRole: item.role ? capitalize(item.role) : "Member",
-                isCoordinator: /coordinator/i.test(item.role || ""),
-                isPresident: /president/i.test(item.role || ""),
-                chapter_id: item.chapter?._id,
-                user_id: item.user?._id,
-                lastSignedIn: item.user?.last_signed_in
-              }))
-            : []
-        );
-      } catch (err) {
-        setError("Could not fetch members.");
-      } finally {
-        setLoading(false);
-      }
+    if (fetchError) {
+      setError("Could not fetch members.");
+      return;
     }
-  }, []);
+    if (!Array.isArray(membershipsData)) return;
+    setError("");
+    setMembers(
+      membershipsData.map((item) => ({
+        id: item._id,
+        membership_id: item._id,
+        name: item.user?.username || "Unknown",
+        email: item.user?.email || "",
+        role: item.role ? capitalize(item.role) : "Member",
+        originalRole: item.role ? capitalize(item.role) : "Member",
+        isCoordinator: /coordinator/i.test(item.role || ""),
+        isPresident: /president/i.test(item.role || ""),
+        chapter_id: item.chapter?._id,
+        user_id: item.user?._id,
+        lastSignedIn: item.user?.last_signed_in,
+      }))
+    );
+  }, [membershipsData, fetchError]);
 
   function handleSelect(id) {
     const member = members.find(m => m.id === id);

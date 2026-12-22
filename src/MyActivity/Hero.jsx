@@ -1,73 +1,32 @@
 import { Download, CalendarDays, Filter } from "lucide-react";
 import DateField from "./Components/DateField";
-
-// Capacitor stubs for web — the native path is only used in the Android build
-const Capacitor = { isNativePlatform: () => false };
-const Filesystem = {};
-const Directory = {};
-const Encoding = {};
-const Share = {};
-
+import { buildCsvContent, downloadCsvFile } from "../utils/csv";
 
 async function exportActivity(jsonData, filename = "user_activities.csv") {
-  if (!jsonData || !jsonData.length) {
+  if (!Array.isArray(jsonData) || !jsonData.length) {
     alert("No data to export");
     return;
   }
-  const headers = Object.keys(jsonData[0]).filter(h => h !== "fullDetails");
-  const csvRows = [headers.join(",")];
-  jsonData.forEach(item => {
-    const values = headers.map(header => {
-      const value = item[header];
-      const escaped = (value === undefined || value === null) ? "" : ("" + value).replace(/"/g, '""');
-      return `"${escaped}"`;
-    });
-    csvRows.push(values.join(","));
-  });
-  const csvString = csvRows.join("\n");
+  const headers = Object.keys(jsonData[0]).filter(
+    (h) => h !== "fullDetails" && h !== "directionRaw" && h !== "sortTs"
+  );
+  const rows = jsonData.map((item) => headers.map((header) => item[header] ?? ""));
+  const csvString = buildCsvContent(headers, rows);
 
-  if (Capacitor.isNativePlatform()) {
+  // On Web, try navigator.share with files
+  if (navigator.share && navigator.canShare) {
     try {
-      const result = await Filesystem.writeFile({
-        path: filename,
-        data: csvString,
-        directory: Directory.Cache,
-        encoding: Encoding.UTF8
-      });
-      await Share.share({
-        title: "SIB Activity Export",
-        url: result.uri,
-      });
-      return;
-    } catch (e) {
-      console.error("[Export] Native export failed:", e);
-      alert("Export failed: " + e.message);
-    }
-  } else {
-    // On Web, try navigator.share with files
-    if (navigator.share && navigator.canShare) {
-      try {
-        const file = new File([csvString], filename, { type: "text/csv" });
-        if (navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], title: "SIB Activity Export" });
-          return;
-        }
-      } catch (e) {
-        if (e.name !== "AbortError") console.error(e);
+      const file = new File([csvString], filename, { type: "text/csv" });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: "SIB Activity Export" });
+        return;
       }
+    } catch (e) {
+      if (e.name !== "AbortError") console.error(e);
     }
-
-    // Desktop fallback: trigger download
-    const blob = new Blob([csvString], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   }
+
+  downloadCsvFile(filename, headers, rows);
 }
 
 

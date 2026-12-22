@@ -4,7 +4,10 @@ import { Users, FileCheck, IndianRupee, Handshake, ChevronDown, Calendar } from 
 // Utility: Auto-format numbers to Indian System (k, L, Cr)
 const formatIndianNumber = (num, isCurrency = false) => {
     if (!num && num !== 0) return "0";
-    const cleanNum = Number(String(num).replace(/,/g, '').replace(/[^0-9.]/g, ''));
+    const parsed = Number(String(num).replace(/,/g, '').replace(/[^0-9.-]/g, ''));
+    if (!Number.isFinite(parsed)) return "0";
+    const sign = parsed < 0 ? "-" : "";
+    const cleanNum = Math.abs(parsed);
     let formattedValue = "";
     let suffix = "";
     if (cleanNum >= 10000000) {
@@ -21,7 +24,7 @@ const formatIndianNumber = (num, isCurrency = false) => {
     }
     formattedValue = String(formattedValue).replace(/\.00$/, '').replace(/\.0$/, '');
     const prefix = isCurrency ? "₹ " : "";
-    return `${prefix}${formattedValue}${suffix}`;
+    return `${sign}${prefix}${formattedValue}${suffix}`;
 };
 
 const timeRangeToQuery = {
@@ -45,7 +48,8 @@ const ChapterStat = ({ chapterid = null }) => {
                 : `${import.meta.env.VITE_BACKEND_SERVER}/public/stats`;
             if (query) url += `?time=${query}`;
             try {
-                const res = await fetch(url, { credentials: 'include' });
+                const res = await fetch(url, chapterid ? { credentials: 'include' } : undefined);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
                 setStats(data);
             } catch {

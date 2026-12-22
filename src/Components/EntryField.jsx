@@ -1,17 +1,24 @@
+import { useId } from 'react';
+
 function EntryField({
   value,
   readOnly = false,
   onChange,
-  placeholder = "Hi hello Text here",
-  type = "date",
-  label = "Label",
+  placeholder = '',
+  type = 'date',
+  label = 'Label',
 }) {
+  const inputId = useId();
   return (
     <div className="flex flex-col gap-1 w-full">
-      <label className="text-sm font-medium text-gray-900 dark:text-gray-200 text-nowrap">
+      <label
+        htmlFor={inputId}
+        className="text-sm font-medium text-gray-900 dark:text-gray-200 text-nowrap"
+      >
         {label}
       </label>
       <input
+        id={inputId}
         type={type}
         value={value}
         placeholder={placeholder}

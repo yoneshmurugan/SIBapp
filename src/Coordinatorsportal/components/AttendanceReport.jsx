@@ -27,7 +27,7 @@ const AttendanceOverview = ({ onBack }) => {
         });
         if (!res.ok) throw new Error('Failed to fetch attendance');
         const data = await res.json();
-        setRawData(data);
+        setRawData(Array.isArray(data) ? data : []);
       } catch (err) {
         console.error(err);
         setError(err.message);
@@ -164,7 +164,7 @@ const AttendanceOverview = ({ onBack }) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             receiverList: [member.id],
-            header: `⚠️ Action Required: Low Attendance Alert`,
+            header: 'Action Required: Low Attendance Alert',
             content: `Hi ${member.name}, we've noticed your attendance is currently at ${member.attendance}%.\n\nYour presence is vital to the chapter's success! Please make sure to attend upcoming meetings to stay active and avoid any penalties. We hope to see you soon!`
           })
         });
@@ -503,16 +503,23 @@ const AttendanceOverview = ({ onBack }) => {
                              <Send className="w-3.5 h-3.5" /> Alert
                          </button>
                          <button 
+                             type="button"
                              onClick={() => {
-                                const msg = `⚠️ Action Required: Low Attendance Alert\nHi ${member.name}, we've noticed your attendance is currently at ${member.attendance}%. 📉\n\nYour presence is vital to the chapter's success! Please make sure to attend upcoming meetings to stay active and avoid any penalties. We hope to see you soon! 🤝`;
-                                window.open(`https://wa.me/${member.contact}?text=${encodeURIComponent(msg)}`, '_blank');
+                                const safePhone = String(member.contact || '').replace(/\D/g, '');
+                                if (!safePhone) return;
+                                const msg = `Action Required: Low Attendance Alert\nHi ${member.name}, we've noticed your attendance is currently at ${member.attendance}%.\n\nYour presence is vital to the chapter's success! Please make sure to attend upcoming meetings to stay active and avoid any penalties. We hope to see you soon!`;
+                                window.open(`https://wa.me/${safePhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
                              }}
                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-green-500 text-white text-[10px] font-black uppercase tracking-widest active:scale-95 transition-transform"
                          >
                              WhatsApp
                          </button>
                          <button 
-                             onClick={() => window.location.href = `tel:${member.contact}`}
+                             type="button"
+                             onClick={() => {
+                               const safePhone = String(member.contact || '').replace(/[^+\d]/g, '');
+                               if (safePhone) window.location.href = `tel:${safePhone}`;
+                             }}
                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white text-[10px] font-black uppercase tracking-widest active:scale-95 transition-transform"
                          >
                              <Phone className="w-3.5 h-3.5" /> Call

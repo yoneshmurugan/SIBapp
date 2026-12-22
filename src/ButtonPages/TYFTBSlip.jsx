@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import CrossChapterSearch from "../Components/CrossSearch";
 import EntryField from "../Components/EntryField";
 import RadioButtons from "../Components/RadioButtons";
@@ -7,7 +7,7 @@ import FilterButton from "../Members/Components/FilterButton";
 import { getDate } from "../utils/getDate.mjs";
 import { X, IndianRupee, Calendar, Briefcase, FileText, User, Layers } from "lucide-react";
 
-function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '', prefillChapterId = '', prefillCrossChapter = false }) {
+function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '', prefillChapterId = '', prefillCrossChapter = false, onDirtyChange }) {
   const todaysDate = getDate();
   const [date, setDate] = useState(todaysDate);
   const [amount, setAmount] = useState("");
@@ -16,9 +16,22 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
   const [comments, setComments] = useState(prefillComments || "");
   const [to, setTo] = useState(prefillTo || "");
   const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState(null);
   const [response, setResponse] = useState(null);
-  const [chapterName, setChapterName] = useState("loading..");
+  const [chapterName, setChapterName] = useState("Loading...");
+  const closeTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    const isDirty = Boolean(to || amount || comments);
+    onDirtyChange?.(isDirty && !submitted);
+  }, [to, amount, comments, submitted, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (prefillTo) setTo(prefillTo);
@@ -26,7 +39,7 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
   }, [prefillTo, prefillComments]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     (async () => {
       try {
         const res = await fetch(
@@ -35,22 +48,27 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
             method: "GET",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
+            signal: controller.signal,
           }
         );
+        if (!res.ok) throw new Error("Failed to fetch chapter");
         const data = await res.json();
-        if (!cancelled && data?.chapterName) {
+        if (!controller.signal.aborted && data?.chapterName) {
           setChapterName(data.chapterName);
         }
       } catch (e) {
-        console.log(e)
+        if (e.name === "AbortError") return;
+        console.error("Error loading chapter overview:", e);
+        if (!controller.signal.aborted) setChapterName("");
       }
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 
   const handleSubmit = async () => {
+    if (loading || submitted) return;
     setError(null);
     setResponse(null);
 
@@ -59,8 +77,8 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
       return;
     }
     const amt = Number(amount);
-    if (!amount || Number.isNaN(amt) || amt <= 0) {
-      setError("Please enter a valid positive amount.");
+    if (!amount || !Number.isFinite(amt) || amt <= 0) {
+      setError("Please enter a valid positive finite amount.");
       return;
     }
     if (!comments?.trim()) {
@@ -81,7 +99,6 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
     try {
       setLoading(true);
 
-      // 1. Submit TYB slip first
       const res = await fetch(
         `${import.meta.env.VITE_BACKEND_SERVER}/slips/tyftb/createtyftb`,
         {
@@ -91,7 +108,7 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
           credentials: "include",
         }
       );
-      const result = await res.json();
+      const result = await res.json().catch(() => ({}));
 
       if (result?.errors || result?.message === "error" || result?.error || !res.ok) {
         const errMsg = result?.errors?.[0]
@@ -101,7 +118,7 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
         return;
       }
 
-      // 2. Only upon confirmed slip creation success, dispatch notification
+      // Notify receiver upon confirmed slip creation
       try {
         const userRes = await fetch(
           `${import.meta.env.VITE_BACKEND_SERVER}/auth/getuser`,
@@ -111,7 +128,7 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
             credentials: "include",
           }
         );
-        const getuser = await userRes.json();
+        const getuser = userRes.ok ? await userRes.json().catch(() => ({})) : {};
 
         const senderDisplayName = getuser?.name || getuser?.username || "A Member";
         const notificationData = {
@@ -138,21 +155,15 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
         console.error("Failed to send TYB notification:", notifErr);
       }
 
-      if (result?.errors || result?.message === "error" || result?.error) {
-        const errMsg = result?.errors?.[0]
-          ? `${result?.errors?.[0].path} : ${result?.errors?.[0].msg}`
-          : (result?.message || result?.error || "An error occurred.");
-        setError(String(errMsg));
-      } else {
-        const okText =
-          typeof result === "string"
-            ? result
-            : result?.message || "TYB submitted successfully.";
-        setResponse(String(okText));
-        setTimeout(() => {
-          onClose();
-        }, 500);
-      }
+      const okText =
+        typeof result === "string"
+          ? result
+          : result?.message || "TYB submitted successfully.";
+      setSubmitted(true);
+      setResponse(String(okText));
+      closeTimeoutRef.current = setTimeout(() => {
+        onClose();
+      }, 500);
     } catch (err) {
       setError(err?.message ? String(err.message) : "Network error.");
     } finally {
@@ -312,10 +323,10 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
               className="flex-1 sm:flex-none px-4 sm:px-8 py-3 text-gray-600 dark:text-gray-300 shadow-sm"
             />
             <FilterButton
-              content={loading ? "Submitting..." : "Submit TYB"}
+              content={submitted ? "Submitted" : loading ? "Submitting..." : "Submit TYB"}
               bg="bg-gradient-to-r from-amber-400 to-yellow-500 dark:from-amber-600 dark:to-yellow-600"
               hover="hover:from-amber-500 hover:to-yellow-600 shadow-lg shadow-amber-500/20 hover:shadow-amber-500/30"
-              loading={loading}
+              loading={loading || submitted}
               onClick={handleSubmit}
               className="flex-1 sm:flex-none px-4 sm:px-8 py-3 text-white font-semibold transform transition hover:-translate-y-0.5"
             />

@@ -80,7 +80,10 @@ const TYFTBSlipModal = ({
 
   const formatDate = (date) => {
     if (!date) return 'N/A';
-    return new Date(date).toLocaleDateString('en-IN', {
+    const d = new Date(date);
+    if (Number.isNaN(d.getTime())) return 'N/A';
+    return d.toLocaleDateString('en-IN', {
+      timeZone: 'Asia/Kolkata',
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -90,8 +93,10 @@ const TYFTBSlipModal = ({
   };
 
   const formatCurrency = (amount) => {
-    if (!amount) return '₹0.00';
-    const num = parseFloat(amount);
+    if (amount === null || amount === undefined) return '₹0.00';
+    const raw = typeof amount === 'object' ? amount.$numberDecimal : amount;
+    const num = parseFloat(raw ?? 0);
+    if (!Number.isFinite(num)) return '₹0.00';
     return '₹' + num.toLocaleString('en-IN', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
@@ -247,18 +252,6 @@ const TYFTBSlipModal = ({
           </button>
         </div>
       </div>
-
-      <style jsx>{`
-        @media print {
-          body {
-            background: white;
-          }
-          .fixed {
-            position: static !important;
-            background: white !important;
-          }
-        }
-      `}</style>
     </>
   );
 };

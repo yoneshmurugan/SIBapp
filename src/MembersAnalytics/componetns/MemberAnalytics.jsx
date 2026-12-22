@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { 
   Search, 
   Download, 
@@ -7,9 +7,9 @@ import {
   ArrowUpDown, 
   ArrowUp, 
   ArrowDown,
-  Check,
-  Calendar
+  Check
 } from 'lucide-react';
+import { downloadCsvFile } from '../../utils/csv';
 
 const TABLE_COLUMNS = [
     { key: 'rank', label: 'Rank', sortable: true, width: 'w-16 sm:w-20 text-center' },
@@ -25,21 +25,29 @@ const TABLE_COLUMNS = [
 ];
 
 function parseNumber(value) {
-    if (typeof value === 'number') return value;
+    if (value === null || value === undefined) return 0;
+    if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+    if (typeof value === 'object' && value.$numberDecimal !== undefined) {
+        const dec = parseFloat(value.$numberDecimal);
+        return Number.isFinite(dec) ? dec : 0;
+    }
     if (typeof value !== 'string') return 0;
-    if (value.includes('₹') && value.includes('cr')) {
-        return parseFloat(value.replace(/[₹,cr\s]/g, ''));
-    }
-    if (value.includes('₹') && value.includes('L')) {
-        return parseFloat(value.replace(/[₹,L\s]/g, ''));
-    }
-    return parseFloat(value.replace(/[₹,]/g, '')) || 0;
+    const trimmed = value.trim();
+    const numeric = parseFloat(trimmed.replace(/[₹,\s]/g, '').replace(/(cr|l|k)$/i, ''));
+    if (!Number.isFinite(numeric)) return 0;
+    if (/cr$/i.test(trimmed)) return numeric * 10000000;
+    if (/l$/i.test(trimmed)) return numeric * 100000;
+    if (/k$/i.test(trimmed)) return numeric * 1000;
+    return numeric;
 }
 
 function formatToCr(val) {
-    let n = parseNumber(val);
-    if (isNaN(n) || n === 0) return "₹0";
-    return `₹${n}`;
+    const n = parseNumber(val);
+    if (!Number.isFinite(n) || n === 0) return "₹0";
+    if (n >= 10000000) return `₹${(n / 10000000).toFixed(2).replace(/\.?0+$/, '')}cr`;
+    if (n >= 100000) return `₹${(n / 100000).toFixed(2).replace(/\.?0+$/, '')}L`;
+    if (n >= 1000) return `₹${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+    return `₹${Math.round(n)}`;
 }
 
 function getTotalRow(data, visibleColumns) {
@@ -57,10 +65,14 @@ function getTotalRow(data, visibleColumns) {
     };
     
     data.forEach(row => {
-        Object.keys(totals).forEach(key => {
-            if (key === 'name' || key === 'rank') return;
-            totals[key] += parseNumber(row[key]);
-        });
+        totals.referralsGiven += parseNumber(row.referralsGiven);
+        totals.referralsReceived += parseNumber(row.referralsReceived);
+        totals.tyftbGiven += parseNumber(row.tyftbGiven);
+        totals.tyftbReceived += parseNumber(row.tyftbReceived);
+        totals.businessMade += row.businessMadeValue ?? parseNumber(row.businessMade);
+        totals.businessGiven += row.businessGivenValue ?? parseNumber(row.businessGiven);
+        totals.mToM += parseNumber(row.mToM);
+        totals.visitorsBrought += parseNumber(row.visitorsBrought);
     });
 
     let result = {};
@@ -76,11 +88,12 @@ function getTotalRow(data, visibleColumns) {
     return result;
 }
 
-const getSortValue = (value, columnKey) => {
-    if (columnKey === 'businessMade' || columnKey === 'businessGiven')
-        return parseNumber(value);
+const getSortValue = (row, columnKey) => {
+    if (columnKey === 'businessMade') return row.businessMadeValue ?? parseNumber(row.businessMade);
+    if (columnKey === 'businessGiven') return row.businessGivenValue ?? parseNumber(row.businessGiven);
+    const value = row[columnKey];
     if (typeof value === 'string') return value.toLowerCase();
-    return value;
+    return value ?? 0;
 };
 
 const MemberDetailedAnalyticsReport = () => {
@@ -98,12 +111,15 @@ const MemberDetailedAnalyticsReport = () => {
         direction: 'asc'
     });
     const [showColumnMenu, setShowColumnMenu] = useState(false);
+    const fetchControllerRef = useRef(null);
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
+        if (fetchControllerRef.current) fetchControllerRef.current.abort();
+        const controller = new AbortController();
+        fetchControllerRef.current = controller;
         setLoading(true);
         setError(null);
         try {
-            // Construct URL with date query parameters if they exist
             let url = `${import.meta.env.VITE_BACKEND_SERVER}/activity/getactivityofusers`;
             const params = new URLSearchParams();
             if (dateRange.from) params.append('fromDate', dateRange.from);
@@ -114,37 +130,51 @@ const MemberDetailedAnalyticsReport = () => {
             }
 
             const response = await fetch(url, {
-                credentials: 'include'
+                credentials: 'include',
+                signal: controller.signal,
             });
             
             if (!response.ok) throw new Error(`Error: ${response.status}`);
-            let data = await response.json();
-            data = data.map((item, i) => ({
-                ...item,
-                rank: i + 1,
-                businessMade: formatToCr(item.businessMade),
-                businessGiven: formatToCr(item.businessGiven)
-            }));
-            setMembers(data);
+            const raw = await response.json();
+            const rows = Array.isArray(raw) ? raw : [];
+            if (!controller.signal.aborted) {
+                setMembers(rows.map((item, i) => {
+                    const businessMadeValue = parseNumber(item.businessMade);
+                    const businessGivenValue = parseNumber(item.businessGiven);
+                    return {
+                        ...item,
+                        rank: i + 1,
+                        businessMadeValue,
+                        businessGivenValue,
+                        businessMade: formatToCr(businessMadeValue),
+                        businessGiven: formatToCr(businessGivenValue)
+                    };
+                }));
+            }
         } catch (err) {
-            setError('Unable to load analytics: ' + err.message);
+            if (err.name === 'AbortError') return;
+            if (!controller.signal.aborted) {
+                setError('Unable to load analytics: ' + err.message);
+            }
         } finally {
-            setLoading(false);
+            if (!controller.signal.aborted) setLoading(false);
         }
-    };
+    }, [dateRange.from, dateRange.to]);
 
-    // Refetch when dates change (you might want to debounce this or use a button if changes are frequent)
     useEffect(() => {
         fetchData();
-    }, [dateRange]);
+        return () => {
+            if (fetchControllerRef.current) fetchControllerRef.current.abort();
+        };
+    }, [fetchData]);
 
     const filteredAndSortedData = useMemo(() => {
         let result = members.filter(row =>
             row.name?.toLowerCase().includes(searchTerm.toLowerCase())
         );
         result = [...result].sort((a, b) => {
-            const aValue = getSortValue(a[sortConfig.key], sortConfig.key);
-            const bValue = getSortValue(b[sortConfig.key], sortConfig.key);
+            const aValue = getSortValue(a, sortConfig.key);
+            const bValue = getSortValue(b, sortConfig.key);
             let comparison = 0;
             if (aValue < bValue) comparison = -1;
             else if (aValue > bValue) comparison = 1;
@@ -164,25 +194,15 @@ const MemberDetailedAnalyticsReport = () => {
 
     const handleExport = () => {
         try {
-            const csvHeader = TABLE_COLUMNS.filter(col => visibleColumns[col.key]).map(col => col.label).join(',');
-            const csvRows = filteredAndSortedData.map(row =>
-                TABLE_COLUMNS.filter(col => visibleColumns[col.key]).map(col => {
-                    const value = row[col.key];
-                    return typeof value === 'string' ? `"${value}"` : value;
-                }).join(',')
+            const cols = TABLE_COLUMNS.filter(col => visibleColumns[col.key]);
+            const headers = cols.map(col => col.label);
+            const rows = filteredAndSortedData.map(row =>
+                cols.map(col => row[col.key] ?? '')
             );
-            const csv = [csvHeader, ...csvRows].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const link = document.createElement('a');
-            const url = URL.createObjectURL(blob);
-            link.setAttribute('href', url);
-            link.setAttribute('download', `member_analytics_${new Date().toISOString().split('T')[0]}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
+            downloadCsvFile('member_analytics', headers, rows);
             setSuccess('Data exported successfully');
             setTimeout(() => setSuccess(null), 2000);
-        } catch (err) {
+        } catch {
             setError('Export failed');
         }
     };
@@ -366,9 +386,9 @@ const MemberDetailedAnalyticsReport = () => {
                                     </td>
                                 </tr>
                             ) : (
-                                filteredAndSortedData.map((row, idx) => (
+                                filteredAndSortedData.map((row) => (
                                     <tr 
-                                        key={idx}
+                                        key={row._id || row.userId || `${row.rank}-${row.name}`}
                                         className="hover:bg-blue-50/50 dark:hover:bg-blue-900/10 transition-colors group"
                                     >
                                         {TABLE_COLUMNS.map(col => {

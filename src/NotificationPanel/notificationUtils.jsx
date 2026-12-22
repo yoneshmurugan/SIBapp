@@ -159,8 +159,8 @@ export function isReferralNotification(n) {
 
 export function cleanNotificationTitle(title) {
   if (!title) return "";
-  // Strip leading emojis and whitespace for an executive, clean typography appearance
-  return title.replace(/^[\p{Emoji}\p{Extended_Pictographic}\uFE0F\u200D\s]+/gu, "").trim();
+  // Strip leading pictographic emojis and whitespace without stripping digits 0-9
+  return title.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/gu, "").trim();
 }
 
 export function getCategoryConfig(category) {

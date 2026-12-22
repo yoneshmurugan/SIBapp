@@ -25,14 +25,15 @@ const Graph = () => {
                 method: "GET",
                 credentials: "include"
             });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
-        // Transform API data to chart data
-        const chartData = json.map(item => ({
+        const list = Array.isArray(json) ? json : [];
+        const chartData = list.map((item) => ({
           name: item.chapter_name,
-          revenue: Number(item.total_business_amount?.$numberDecimal || 0)
+          revenue: Number(item.total_business_amount?.$numberDecimal ?? item.total_business_amount ?? 0),
         }));
         setData(chartData);
-      } catch (err) {
+      } catch {
         setData([]);
       } finally {
         setLoading(false);
@@ -46,11 +47,11 @@ const Graph = () => {
 
   // Formatting helpers
   const formatCurrency = (val) =>
-    new Intl.NumberFormat('en-US', {
+    new Intl.NumberFormat('en-IN', {
       style: 'currency',
-      currency: 'USD',
-      maximumSignificantDigits: 3
-    }).format(val);
+      currency: 'INR',
+      maximumFractionDigits: 0,
+    }).format(Number(val) || 0);
 
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
@@ -146,7 +147,12 @@ const Graph = () => {
                           fill: isDarkMode ? "#9CA3AF" : "#6B7280",
                           fontSize: 11
                         }}
-                        tickFormatter={(value) => `$${value / 1000}k`}
+                        tickFormatter={(value) => {
+                          if (value >= 10000000) return `₹${(value / 10000000).toFixed(1)}Cr`;
+                          if (value >= 100000) return `₹${(value / 100000).toFixed(1)}L`;
+                          if (value >= 1000) return `₹${(value / 1000).toFixed(0)}k`;
+                          return `₹${value}`;
+                        }}
                       />
 
                       <Tooltip

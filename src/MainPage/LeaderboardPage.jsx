@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Trophy, Medal, Crown, Loader2, Info, X, Star, Target, Calendar, UserRound, ChevronRight, Award, Sparkles, Flame, TrendingUp, Zap, History } from 'lucide-react';
+import { Trophy, Medal, Crown, Loader2, Info, X, Star, Target, Calendar, CalendarCheck, Briefcase, Users, UserRound, ChevronRight, Award, Sparkles, Flame, TrendingUp, Zap, History, AlertCircle } from 'lucide-react';
 import Header from './Header';
 import clsx from 'clsx';
 import { Link } from 'react-router-dom';
@@ -324,14 +324,14 @@ function RulesModal({ isOpen, onClose }) {
           </div>
           <div className="space-y-2">
             {[
-              { label: 'Attendance', pts: 50, icon: '📅', desc: 'Per meeting attended' },
-              { label: 'TYB (Business Given)', pts: 30, icon: '💼', desc: 'Per TYB slip given' },
-              { label: 'Referral Given', pts: 20, icon: '🤝', desc: 'Per referral given' },
-              { label: '1-to-1 Meeting (M2M)', pts: 10, icon: '👥', desc: 'Per M2M completed' },
+              { label: 'Attendance', pts: 50, icon: <CalendarCheck size={16} className="text-emerald-400" />, desc: 'Per meeting attended' },
+              { label: 'TYB (Business Given)', pts: 30, icon: <Briefcase size={16} className="text-amber-400" />, desc: 'Per TYB slip given' },
+              { label: 'Referral Given', pts: 20, icon: <TrendingUp size={16} className="text-blue-400" />, desc: 'Per referral given' },
+              { label: '1-to-1 Meeting (M2M)', pts: 10, icon: <Users size={16} className="text-purple-400" />, desc: 'Per M2M completed' },
             ].map((r, i) => (
-              <div key={i} className="flex justify-between items-center p-3 rounded-xl border border-gray-700/30 bg-gray-800/20 hover:bg-gray-800/40 transition-all duration-200 lb-modal-item" style={{ animationDelay: `${i * 80 + 200}ms` }}>
+              <div key={r.label} className="flex justify-between items-center p-3 rounded-xl border border-gray-700/30 bg-gray-800/20 hover:bg-gray-800/40 transition-all duration-200 lb-modal-item" style={{ animationDelay: `${i * 80 + 200}ms` }}>
                 <div className="flex items-center gap-3">
-                  <span className="text-lg">{r.icon}</span>
+                  <span className="p-1.5 rounded-lg bg-gray-800/80">{r.icon}</span>
                   <div>
                     <p className="text-white font-bold text-sm">{r.label}</p>
                     <p className="text-gray-500 text-[10px]">{r.desc}</p>
@@ -347,7 +347,7 @@ function RulesModal({ isOpen, onClose }) {
         </div>
         <div className="p-4 border-t border-gray-800 bg-gray-900/80">
           <button onClick={onClose} className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold rounded-xl transition-all shadow-lg shadow-amber-500/20 hover:shadow-amber-500/40 hover:scale-[1.02] active:scale-[0.98] duration-200">
-            Got it / புரிந்தது ✨
+            Got it / புரிந்தது
           </button>
         </div>
       </div>
@@ -360,12 +360,12 @@ function RulesModal({ isOpen, onClose }) {
    ═══════════════════════════════════════════════════════════════ */
 
 const BADGES = [
-  { type: 'month_winner', label: 'Month Winner', description: 'The ultimate champion! Highest total points this month across all categories.', image: '/badges/month_winner.png', color: 'from-yellow-400 to-amber-600', borderColor: 'border-yellow-500/40', bgColor: 'bg-yellow-500/5' },
-  { type: 'runner_up', label: 'Runner Up', description: 'Almost at the top! Second highest total points this month. Keep pushing!', image: '/badges/runner_up.png', color: 'from-gray-300 to-gray-500', borderColor: 'border-gray-400/40', bgColor: 'bg-gray-400/5' },
-  { type: 'full_attendance', label: 'Full Attendance', description: 'Attended every single meeting this month. Consistency is the key!', image: '/badges/full_attendance.png', color: 'from-amber-500 to-yellow-600', borderColor: 'border-amber-500/30', bgColor: 'bg-amber-500/5' },
-  { type: 'highest_referral', label: 'Highest Referrals', description: 'Gave the most referrals this month. A true connector!', image: '/badges/highest_referral.png', color: 'from-emerald-500 to-green-600', borderColor: 'border-emerald-500/30', bgColor: 'bg-emerald-500/5' },
-  { type: 'highest_tyb', label: 'Highest TYB', description: 'Gave the most business this month. A powerhouse of giving!', image: '/badges/highest_tyb.png', color: 'from-purple-500 to-violet-600', borderColor: 'border-purple-500/30', bgColor: 'bg-purple-500/5' },
-  { type: 'highest_m2m', label: 'Highest M2M', description: 'Completed the most 1-to-1 meetings this month. Deep relationships!', image: '/badges/highest_m2m.png', color: 'from-cyan-500 to-teal-600', borderColor: 'border-cyan-500/30', bgColor: 'bg-cyan-500/5' },
+  { type: 'month_winner', label: 'Month Winner', description: 'The ultimate champion! Highest total points this month across all categories.', image: '/assets/badges/month_winner.png', color: 'from-yellow-400 to-amber-600', borderColor: 'border-yellow-500/40', bgColor: 'bg-yellow-500/5' },
+  { type: 'runner_up', label: 'Runner Up', description: 'Almost at the top! Second highest total points this month. Keep pushing!', image: '/assets/badges/runner_up.png', color: 'from-gray-300 to-gray-500', borderColor: 'border-gray-400/40', bgColor: 'bg-gray-400/5' },
+  { type: 'full_attendance', label: 'Full Attendance', description: 'Attended every single meeting this month. Consistency is the key!', image: '/assets/badges/full_attendance.png', color: 'from-amber-500 to-yellow-600', borderColor: 'border-amber-500/30', bgColor: 'bg-amber-500/5' },
+  { type: 'highest_referral', label: 'Highest Referrals', description: 'Gave the most referrals this month. A true connector!', image: '/assets/badges/highest_referral.png', color: 'from-emerald-500 to-green-600', borderColor: 'border-emerald-500/30', bgColor: 'bg-emerald-500/5' },
+  { type: 'highest_tyb', label: 'Highest TYB', description: 'Gave the most business this month. A powerhouse of giving!', image: '/assets/badges/highest_tyb.png', color: 'from-purple-500 to-violet-600', borderColor: 'border-purple-500/30', bgColor: 'bg-purple-500/5' },
+  { type: 'highest_m2m', label: 'Highest M2M', description: 'Completed the most 1-to-1 meetings this month. Deep relationships!', image: '/assets/badges/highest_m2m.png', color: 'from-cyan-500 to-teal-600', borderColor: 'border-cyan-500/30', bgColor: 'bg-cyan-500/5' },
 ];
 
 function BadgesModal({ isOpen, onClose }) {
@@ -558,7 +558,7 @@ export default function LeaderboardPage() {
     return () => clearTimeout(t);
   }, []);
 
-  const { data: rawLeaderboard, loading } = useFetch(
+  const { data: rawLeaderboard, loading, error, refetch } = useFetch(
     `${import.meta.env.VITE_BACKEND_SERVER}/gamification/leaderboard`,
     { method: "GET", credentials: "include" }
   );
@@ -584,9 +584,26 @@ export default function LeaderboardPage() {
     );
   }
 
-  let leaderboard = (rawLeaderboard || [])
-    .filter(u => u.points > 0)
-    .sort((a, b) => b.points - a.points)
+  if (error) {
+    return (
+      <div className="min-h-screen bg-[#030712] flex flex-col items-center justify-center gap-4 px-4 text-center">
+        <AlertCircle size={40} className="text-red-400" />
+        <p className="text-gray-200 text-base font-bold">Failed to load leaderboard</p>
+        <p className="text-gray-400 text-sm max-w-sm">{error}</p>
+        <button
+          type="button"
+          onClick={() => refetch?.()}
+          className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-gray-950 font-bold text-sm transition-colors"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  let leaderboard = (Array.isArray(rawLeaderboard) ? rawLeaderboard : [])
+    .filter(u => (Number(u?.points) || 0) > 0)
+    .sort((a, b) => (Number(b.points) || 0) - (Number(a.points) || 0))
     .map((u, i) => ({ ...u, rank: i + 1 }));
 
 
@@ -795,7 +812,6 @@ export default function LeaderboardPage() {
         }} 
       />
       <BadgesModal isOpen={showBadges} onClose={() => setShowBadges(false)} />
-      {showPastLeaders && <PastLeadersModal onClose={() => setShowPastLeaders(false)} />}
       {showPastLeaders && <PastLeadersModal onClose={() => setShowPastLeaders(false)} />}
       <UserEarnedBadgesModal user={selectedUserForBadges} onClose={() => setSelectedUserForBadges(null)} />
       <BreakdownModal user={selectedUser} onClose={() => setSelectedUser(null)} />

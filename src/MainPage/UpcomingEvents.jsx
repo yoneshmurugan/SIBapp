@@ -1,19 +1,24 @@
-import { ArrowRight, Loader2, Calendar, MapPin, Clock, Users } from "lucide-react";
+import { AlertCircle, ArrowRight, Loader2, Calendar, MapPin, Clock, Users } from "lucide-react";
 import useFetch from "../hooks/useFetch";
 import { useEffect, useState, useMemo } from "react";
-import { BiErrorCircle } from "react-icons/bi";
 import { EventsModal } from "../PresidentPortal/components/EventModal";
 import { useNavigate } from "react-router-dom";
 
-// --- Helper: Date Formatter ---
+// --- Helper: Date Formatter (IST) ---
 const formatDate = (dateString) => {
   if (!dateString) return { day: "", month: "", year: "", full: "" };
   const date = new Date(dateString);
   if (isNaN(date.getTime())) return { day: "", month: "", year: "", full: dateString };
 
-  const day = date.getDate();
-  const year = date.getFullYear();
-  const month = date.toLocaleString('default', { month: 'short' }).toUpperCase();
+  const parts = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).formatToParts(date);
+  const day = Number(parts.find(p => p.type === "day")?.value || 0);
+  const year = parts.find(p => p.type === "year")?.value || "";
+  const month = (parts.find(p => p.type === "month")?.value || "").toUpperCase();
 
   const getSuffix = (d) => {
     if (d > 3 && d < 21) return 'th';
@@ -34,12 +39,24 @@ const formatDate = (dateString) => {
   };
 };
 
+const SCHEDULE_THEME = {
+  blue: {
+    glow: "bg-blue-500/5 group-hover:bg-blue-500/10",
+    badge: "bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400",
+  },
+  amber: {
+    glow: "bg-amber-500/5 group-hover:bg-amber-500/10",
+    badge: "bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400",
+  },
+};
+
 // --- Schedule Card Component ---
 const ScheduleCard = ({ type, title, dateStr, time, location, iconColor }) => {
   const dt = formatDate(dateStr);
+  const theme = SCHEDULE_THEME[iconColor] || SCHEDULE_THEME.amber;
   return (
     <div className="group relative bg-white dark:bg-gray-800/40 rounded-2xl p-4 border border-gray-100 dark:border-gray-800 hover:border-amber-200 dark:hover:border-amber-900/50 hover:shadow-xl hover:shadow-amber-500/5 transition-all duration-300 cursor-pointer overflow-hidden">
-      <div className={`absolute top-0 right-0 w-24 h-24 -mr-8 -mt-8 bg-${iconColor}-500/5 rounded-full blur-2xl group-hover:bg-${iconColor}-500/10 transition-all`} />
+      <div className={`absolute top-0 right-0 w-24 h-24 -mr-8 -mt-8 rounded-full blur-2xl transition-all ${theme.glow}`} />
       
       <div className="flex items-start gap-4">
         {/* Date Block */}
@@ -58,7 +75,7 @@ const ScheduleCard = ({ type, title, dateStr, time, location, iconColor }) => {
         {/* Content */}
         <div className="flex-1 space-y-2">
           <div className="flex items-center justify-between">
-            <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md bg-${iconColor}-100 dark:bg-${iconColor}-900/30 text-${iconColor}-600 dark:text-${iconColor}-400`}>
+            <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-md ${theme.badge}`}>
               {type}
             </span>
           </div>
@@ -176,33 +193,34 @@ function UpcomingEvents() {
   const [coordError, setCoordError] = useState(null);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     const loadCoordinators = async () => {
       setCoordLoading(true);
       setCoordError(null);
       try {
         const res = await fetch(
           `${import.meta.env.VITE_BACKEND_SERVER}/admin/coordinator/getcoordinators`,
-          { method: "GET", credentials: "include" }
+          { method: "GET", credentials: "include", signal: controller.signal }
         );
         if (!res.ok) throw new Error("Failed to load coordinators");
         const json = await res.json();
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setCoordinators(Array.isArray(json) ? json : []);
         }
       } catch (err) {
-        if (!cancelled) {
+        if (err.name === "AbortError") return;
+        if (!controller.signal.aborted) {
           setCoordError(err.message);
         }
       } finally {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setCoordLoading(false);
         }
       }
     };
     loadCoordinators();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 
@@ -297,18 +315,18 @@ function UpcomingEvents() {
             </div>
           ) : coordError ? (
             <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 flex items-center gap-3">
-              <BiErrorCircle className="text-red-500 w-5 h-5" />
+              <AlertCircle className="text-red-500 w-5 h-5" />
               <p className="text-xs font-bold text-red-600 dark:text-red-400 uppercase tracking-wider">{coordError}</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {coordinators.map((coord, i) => {
                 const nameMatch = coord.name?.trim().toLowerCase();
-                const matchedProfile = allProfiles?.find((p) => {
+                const matchedProfile = Array.isArray(allProfiles) ? allProfiles.find((p) => {
                   const pName = p.display_name?.trim().toLowerCase() || "";
                   const pUser = p.user?.username?.trim().toLowerCase() || "";
                   return pName === nameMatch || pUser === nameMatch || (pName && nameMatch && pName.includes(nameMatch));
-                });
+                }) : null;
                 
                 return (
                   <TeamMemberCard 

@@ -26,7 +26,7 @@ export default function NotFound404() {
 
         <div className="mt-2 flex items-center justify-center gap-3">
           <NavLink
-            to="/dashboard"
+            to="/"
             className="inline-flex items-center gap-2 rounded-lg bg-amber-400 px-5 py-2.5 font-semibold text-gray-900 shadow-sm ring-1 ring-amber-400/40 transition hover:-translate-y-0.5 hover:bg-amber-500 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-amber-400"
           >
             Go home

@@ -1,6 +1,7 @@
-import { Delete } from 'lucide-react';
-import { useState, useEffect, useMemo } from 'react';
+import { Delete, RefreshCw, Settings2 } from 'lucide-react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { HiX } from 'react-icons/hi';
+import { downloadCsvFile } from '../../utils/csv';
 
 const TABLE_COLUMNS = [
   { key: 'payer', label: 'FROM', sortable: true, width: 'min-w-[120px]' },
@@ -18,37 +19,48 @@ const ITEMS_PER_PAGE_OPTIONS = [5, 10, 25, 50];
 function formatDate(dateString) {
   if (!dateString) return '';
   const date = new Date(dateString);
-  return date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: '2-digit' });
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+  });
 }
 
-function formatAmount(amount) {
-  if (!amount) return '₹0';
+function parseDecimalAmount(amount) {
+  if (amount === null || amount === undefined) return 0;
   let num = 0;
-  if (typeof amount === 'object' && amount.$numberDecimal) {
+  if (typeof amount === 'object' && amount.$numberDecimal !== undefined) {
     num = parseFloat(amount.$numberDecimal);
   } else if (typeof amount === 'string') {
-    num = parseFloat(amount);
+    num = parseFloat(amount.replace(/[₹,\s]/g, ''));
   } else if (typeof amount === 'number') {
     num = amount;
   }
-  if (isNaN(num) || num === 0) return '₹0';
+  return Number.isFinite(num) ? num : 0;
+}
+
+function formatAmount(amount) {
+  const num = parseDecimalAmount(amount);
+  if (num === 0) return '₹0';
   if (num >= 10000000) return `₹${(num / 10000000).toFixed(1)}cr`;
   if (num >= 100000) return `₹${(num / 100000).toFixed(1)}L`;
   if (num >= 1000) return `₹${(num / 1000).toFixed(1)}K`;
   return `₹${num.toFixed(0)}`;
 }
 
-function getSortValue(value, key) {
-  if (key === 'business_amount') {
-    if (typeof value === 'object' && value.$numberDecimal) {
-      return parseFloat(value.$numberDecimal);
-    }
-    return parseFloat(value) || 0;
-  }
-  if (key === 'created_at') return new Date(value).getTime() || 0;
-  if (typeof value === 'object' && value?.username) return value.username.toLowerCase();
+function getSortValue(row, key) {
+  if (key === 'business_amount') return row.amountValue ?? 0;
+  if (key === 'created_at') return row.createdAtTs ?? 0;
+  const value = key === 'payer'
+    ? row.payerName
+    : key === 'receiver'
+    ? row.receiverName
+    : row[key];
+  if (value && typeof value === 'object' && value.username) return value.username.toLowerCase();
   if (typeof value === 'string') return value.toLowerCase();
-  return value;
+  return value ?? '';
 }
 
 function TYFTBTable() {
@@ -64,34 +76,59 @@ function TYFTBTable() {
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [toDelete, setToDelete] = useState(null);
+  const fetchControllerRef = useRef(null);
+
+  const fetchData = useCallback(async (showRefreshedToast = false) => {
+    if (fetchControllerRef.current) fetchControllerRef.current.abort();
+    const controller = new AbortController();
+    fetchControllerRef.current = controller;
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/slips/tyftb/getalltyftb`, {
+        credentials: 'include',
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error('Could not load TYB records');
+      const raw = await response.json();
+      const rows = Array.isArray(raw) ? raw : [];
+      if (!controller.signal.aborted) {
+        setData(
+          rows.map(row => {
+            const ts = new Date(row.created_at).getTime();
+            const amountValue = parseDecimalAmount(row.business_amount);
+            return {
+              ...row,
+              payerName: row.payer?.username || '',
+              receiverName: row.receiver?.username || '',
+              createdAtTs: Number.isFinite(ts) ? ts : 0,
+              created_at: formatDate(row.created_at),
+              amountValue,
+              amountFormatted: formatAmount(amountValue),
+            };
+          })
+        );
+        if (showRefreshedToast) {
+          setSuccess('Refreshed');
+          setTimeout(() => setSuccess(null), 1200);
+        }
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      if (!controller.signal.aborted) {
+        setError(err.message || 'Unexpected error');
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    async function fetchData() {
-      setLoading(true);
-      setError(null);
-      try {
-        const response = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/slips/tyftb/getalltyftb`, {
-          credentials: 'include',
-        });
-        if (!response.ok) throw new Error('Could not load TYB records');
-        let rows = await response.json();
-        setData(
-          rows.map(row => ({
-            ...row,
-            payerName: row.payer?.username || '',
-            receiverName: row.receiver?.username || '',
-            created_at: formatDate(row.created_at),
-            amountFormatted: formatAmount(row.business_amount),
-          }))
-        );
-      } catch (err) {
-        setError(err.message || 'Unexpected error');
-      } finally {
-        setLoading(false);
-      }
-    }
     fetchData();
-  }, []);
+    return () => {
+      if (fetchControllerRef.current) fetchControllerRef.current.abort();
+    };
+  }, [fetchData]);
 
   const filteredAndSortedData = useMemo(() => {
     let result = data.filter(row =>
@@ -102,9 +139,9 @@ function TYFTBTable() {
         return value && value.toString().toLowerCase().includes(searchTerm.toLowerCase());
       })
     );
-    result = result.sort((a, b) => {
-      const aValue = getSortValue(colValue(a, sortConfig.key), sortConfig.key);
-      const bValue = getSortValue(colValue(b, sortConfig.key), sortConfig.key);
+    result = [...result].sort((a, b) => {
+      const aValue = getSortValue(a, sortConfig.key);
+      const bValue = getSortValue(b, sortConfig.key);
       if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
       if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
       return 0;
@@ -142,25 +179,16 @@ function TYFTBTable() {
   function handleExport() {
     setLoading(true);
     try {
-      const header = TABLE_COLUMNS.filter(col => visibleColumns[col.key] && col.key !== 'action').map(col => col.label).join(',');
+      const cols = TABLE_COLUMNS.filter(col => visibleColumns[col.key] && col.key !== 'action');
+      const headers = cols.map(col => col.label);
       const rows = filteredAndSortedData.map(row =>
-        TABLE_COLUMNS.filter(col => visibleColumns[col.key] && col.key !== 'action').map(col => {
-          let value = colValue(row, col.key);
-          if (typeof value === 'object') value = value?.username || '';
-          if (typeof value === 'string' && value.includes(',')) value = `"${value}"`;
-          return value;
-        }).join(',')
+        cols.map(col => {
+          const value = colValue(row, col.key);
+          if (value && typeof value === 'object') return value.username || '';
+          return value ?? '';
+        })
       );
-      const csv = [header, ...rows].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(blob);
-      link.setAttribute('href', url);
-      link.setAttribute('download', `tyftb_${new Date().toISOString().split('T')[0]}.csv`);
-      link.style.visibility = 'hidden';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      downloadCsvFile('tyftb', headers, rows);
       setSuccess('Exported!');
       setTimeout(() => setSuccess(null), 1500);
     } finally {
@@ -174,12 +202,7 @@ function TYFTBTable() {
   }
 
   function handleRefresh() {
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setSuccess('Refreshed');
-      setTimeout(() => setSuccess(null), 1200);
-    }, 800);
+    fetchData(true);
   }
 
   function openModal(record) {
@@ -259,9 +282,10 @@ function TYFTBTable() {
                 <button
                   onClick={handleRefresh}
                   disabled={loading}
-                  className="px-6 py-2 max-h-10 rounded-lg font-semibold text-sm bg-gray-600 hover:bg-gray-700 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="inline-flex items-center gap-1.5 px-6 py-2 max-h-10 rounded-lg font-semibold text-sm bg-gray-600 hover:bg-gray-700 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
-                  {loading ? '⟳ Refreshing' : '⟳ Refresh'}
+                  <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                  {loading ? 'Refreshing' : 'Refresh'}
                 </button>
               </div>
             </div>
@@ -270,8 +294,8 @@ function TYFTBTable() {
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
           <div className="bg-gray-100 dark:bg-gray-900 px-4 py-3 border-b border-gray-300 dark:border-gray-600">
             <details className="cursor-pointer">
-              <summary className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase hover:text-gray-900 dark:hover:text-gray-100 select-none">
-                ⚙️ Column Visibility
+              <summary className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase hover:text-gray-900 dark:hover:text-gray-100 select-none">
+                <Settings2 size={14} /> Column Visibility
               </summary>
               <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {TABLE_COLUMNS.filter(col => col.key !== 'action').map(col => (
@@ -327,21 +351,23 @@ function TYFTBTable() {
                         if (!visibleColumns[col.key]) return null;
                         if (col.key === 'action') {
                           return (
-                            <div key={col.key} className={`px-3 flex sm:px-4 py-3 text-xs sm:text-sm font-medium ${col.width}`}>
-                              <button
-                                onClick={() => openModal(row)}
-                                className="px-3 py-1 mr-2 bg-amber-300 hover:bg-amber-400 text-black rounded text-xs font-semibold transition"
-                              >
-                                View
-                              </button>
-                              <button
-                                onClick={() => setToDelete(row)}
-                                className="px-3 py-1 bg-red-500 hover:bg-red-600 text-white rounded text-xs font-semibold transition"
-                                disabled={loading}
-                              >
-                                <Delete />
-                              </button>
-                            </div>
+                            <td key={col.key} className={`px-3 sm:px-4 py-3 text-xs sm:text-sm font-medium ${col.width}`}>
+                              <div className="flex items-center">
+                                <button
+                                  onClick={() => openModal(row)}
+                                  className="px-3 py-1 mr-2 bg-amber-300 hover:bg-amber-400 text-black rounded text-xs font-semibold transition"
+                                >
+                                  View
+                                </button>
+                                <button
+                                  onClick={() => setToDelete(row)}
+                                  className="px-3 py-1 bg-red-500 hover:bg-red-600 text-white rounded text-xs font-semibold transition"
+                                  disabled={loading}
+                                >
+                                  <Delete />
+                                </button>
+                              </div>
+                            </td>
                           );
                         }
                         let value = colValue(row, col.key);

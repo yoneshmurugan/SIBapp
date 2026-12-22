@@ -1,5 +1,6 @@
-import { Delete, DeleteIcon } from 'lucide-react';
-import { useState, useEffect, useMemo } from 'react';
+import { Delete, RefreshCw, Settings2 } from 'lucide-react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { downloadCsvFile } from '../../utils/csv';
 
 const TABLE_COLUMNS = [
     { key: 'referrer', label: 'REFERRAL GIVER', sortable: true, width: 'min-w-[120px]' },
@@ -18,15 +19,29 @@ const ITEMS_PER_PAGE_OPTIONS = [5, 10, 25, 50];
 function formatDate(dateString) {
     if (!dateString) return '';
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: '2-digit' });
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+    });
 }
 
-function getSortValue(value, key) {
-    if (key === 'created_at') return new Date(value).getTime() || 0;
+function getSortValue(row, key) {
+    if (key === 'created_at') return row.createdAtTs || 0;
+    const value = colValueRaw(row, key);
     if (Array.isArray(value)) return value.join(', ').toLowerCase();
     if (typeof value === 'object' && value?.username) return value.username.toLowerCase();
     if (typeof value === 'string') return value.toLowerCase();
-    return value;
+    return value ?? '';
+}
+
+function colValueRaw(row, key) {
+    if (key === 'referrer') return row.referrer?.username || '';
+    if (key === 'referee') return row.referee?.username || '';
+    if (key === 'referral_status') return Array.isArray(row[key]) ? row[key].join(', ') : row[key];
+    return row[key];
 }
 
 function ReferralsTable() {
@@ -40,48 +55,69 @@ function ReferralsTable() {
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(null);
     const [toDelete, setToDelete] = useState(null);
+    const fetchControllerRef = useRef(null);
+
+    const fetchData = useCallback(async (showRefreshedToast = false) => {
+        if (fetchControllerRef.current) fetchControllerRef.current.abort();
+        const controller = new AbortController();
+        fetchControllerRef.current = controller;
+        setLoading(true);
+        setError(null);
+        try {
+            const response = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/slips/referral/getallreferrals`, {
+                credentials: 'include',
+                signal: controller.signal,
+            });
+            if (!response.ok) throw new Error('Could not load referrals');
+            const raw = await response.json();
+            const rows = Array.isArray(raw) ? raw : [];
+            if (!controller.signal.aborted) {
+                setData(
+                    rows.map(row => {
+                        const ts = new Date(row.created_at).getTime();
+                        return {
+                            ...row,
+                            referrerName: row.referrer?.username || '',
+                            refereeName: row.referee?.username || '',
+                            createdAtTs: Number.isFinite(ts) ? ts : 0,
+                            created_at: formatDate(row.created_at),
+                        };
+                    })
+                );
+                if (showRefreshedToast) {
+                    setSuccess('Refreshed');
+                    setTimeout(() => setSuccess(null), 1200);
+                }
+            }
+        } catch (err) {
+            if (err.name === 'AbortError') return;
+            if (!controller.signal.aborted) {
+                setError(err.message || 'Unexpected error');
+            }
+        } finally {
+            if (!controller.signal.aborted) setLoading(false);
+        }
+    }, []);
 
     useEffect(() => {
-        async function fetchData() {
-            setLoading(true);
-            setError(null);
-            try {
-                const response = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/slips/referral/getallreferrals`, {
-                    credentials: 'include',
-                });
-                if (!response.ok) throw new Error('Could not load referrals');
-                let rows = await response.json();
-                setData(
-                    rows.map(row => ({
-                        ...row,
-                        referrerName: row.referrer?.username || '',
-                        refereeName: row.referee?.username || '',
-                        created_at: formatDate(row.created_at),
-                    }))
-                );
-            } catch (err) {
-                setError(err.message || 'Unexpected error');
-            } finally {
-                setLoading(false);
-            }
-        }
         fetchData();
-    }, []);
+        return () => {
+            if (fetchControllerRef.current) fetchControllerRef.current.abort();
+        };
+    }, [fetchData]);
 
     const filteredAndSortedData = useMemo(() => {
         let result = data.filter(row =>
             TABLE_COLUMNS.some(col => {
-                if (!visibleColumns[col.key]) return false;
-                let value = row[col.key];
-                if (col.key === 'referrer') value = row.referrer?.username;
-                if (col.key === 'referee') value = row.referee?.username;
+                if (!visibleColumns[col.key] || col.key === 'actions') return false;
+                let value = colValueRaw(row, col.key);
                 if (Array.isArray(value)) value = value.join(' ');
                 return value && value.toString().toLowerCase().includes(searchTerm.toLowerCase());
             })
         );
-        result = result.sort((a, b) => {
-            const aValue = getSortValue(colValue(a, sortConfig.key), sortConfig.key);
-            const bValue = getSortValue(colValue(b, sortConfig.key), sortConfig.key);
+        result = [...result].sort((a, b) => {
+            const aValue = getSortValue(a, sortConfig.key);
+            const bValue = getSortValue(b, sortConfig.key);
             if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
             if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
             return 0;
@@ -111,26 +147,17 @@ function ReferralsTable() {
     function handleExport() {
         setLoading(true);
         try {
-            const header = TABLE_COLUMNS.filter(col => visibleColumns[col.key]).map(col => col.label).join(',');
+            const cols = TABLE_COLUMNS.filter(col => visibleColumns[col.key] && col.key !== 'actions');
+            const headers = cols.map(col => col.label);
             const rows = filteredAndSortedData.map(row =>
-                TABLE_COLUMNS.filter(col => visibleColumns[col.key]).map(col => {
+                cols.map(col => {
                     let value = colValue(row, col.key);
-                    if (Array.isArray(value)) value = value.join('; ');
-                    if (typeof value === 'object') value = value?.username || '';
-                    if (typeof value === 'string' && value.includes(',')) value = `"${value}"`;
-                    return value;
-                }).join(',')
+                    if (Array.isArray(value)) return value.join('; ');
+                    if (value && typeof value === 'object') return value.username || '';
+                    return value ?? '';
+                })
             );
-            const csv = [header, ...rows].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const link = document.createElement('a');
-            const url = URL.createObjectURL(blob);
-            link.setAttribute('href', url);
-            link.setAttribute('download', `referrals_${new Date().toISOString().split('T')[0]}.csv`);
-            link.style.visibility = 'hidden';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
+            downloadCsvFile('referrals', headers, rows);
             setSuccess('Exported!');
             setTimeout(() => setSuccess(null), 1500);
         } finally {
@@ -144,12 +171,7 @@ function ReferralsTable() {
     }
 
     function handleRefresh() {
-        setLoading(true);
-        setTimeout(() => {
-            setLoading(false);
-            setSuccess('Refreshed');
-            setTimeout(() => setSuccess(null), 1200);
-        }, 800);
+        fetchData(true);
     }
 
     function colValue(row, key) {
@@ -226,9 +248,10 @@ function ReferralsTable() {
                                 <button
                                     onClick={handleRefresh}
                                     disabled={loading}
-                                    className="px-6 py-2 max-h-10 rounded-lg font-semibold text-sm bg-gray-600 hover:bg-gray-700 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                    className="inline-flex items-center gap-1.5 px-6 py-2 max-h-10 rounded-lg font-semibold text-sm bg-gray-600 hover:bg-gray-700 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 >
-                                    {loading ? '⟳ Refreshing' : '⟳ Refresh'}
+                                    <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                                    {loading ? 'Refreshing' : 'Refresh'}
                                 </button>
                             </div>
                         </div>
@@ -237,8 +260,8 @@ function ReferralsTable() {
                 <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
                     <div className="bg-gray-100 dark:bg-gray-900 px-4 py-3 border-b border-gray-300 dark:border-gray-600">
                         <details className="cursor-pointer">
-                            <summary className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase hover:text-gray-900 dark:hover:text-gray-100 select-none">
-                                ⚙️ Column Visibility
+                            <summary className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase hover:text-gray-900 dark:hover:text-gray-100 select-none">
+                                <Settings2 size={14} /> Column Visibility
                             </summary>
                             <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                                 {TABLE_COLUMNS.map(col => (

@@ -1,14 +1,18 @@
 export function sanitizeReferralData(data) {
+  if (!data || typeof data !== 'object') return {};
 
-  Object.keys(data).forEach(key => {
+  const sanitized = {};
+  Object.keys(data).forEach((key) => {
     const value = data[key];
     if (
       value === null ||
       value === undefined ||
-      (typeof value === "string" && value.trim() === "")     ) {
-      delete data[key];
+      (typeof value === 'string' && value.trim() === '')
+    ) {
+      return;
     }
+    sanitized[key] = value;
   });
 
-  return data;
-}   
+  return sanitized;
+}

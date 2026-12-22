@@ -1,15 +1,17 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import CrossChapterSearch from "../Components/CrossSearch";
 import EntryField from "../Components/EntryField";
 import TextArea from "../Components/TextArea";
 import FilterButton from "../Members/Components/FilterButton";
 import { getDate } from '../utils/getDate.mjs';
-import { X, Users, MapPin, Camera, MessageSquare, Calendar, Loader2 } from "lucide-react";
+import { X, Users, MapPin, Camera, Image as ImageIcon, MessageSquare, Calendar, Loader2 } from "lucide-react";
+
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 
 // --- Utility: Client-Side Image Compression ---
 const compressImage = (file, maxWidth = 1200, quality = 0.7) => {
   return new Promise((resolve, reject) => {
-    // If file is small (< 1MB), return as is
+    // If file is already JPEG/WebP/PNG and small (< 1MB), return as is
     if (file.size < 1024 * 1024) {
       resolve(file);
       return;
@@ -25,7 +27,6 @@ const compressImage = (file, maxWidth = 1200, quality = 0.7) => {
         let width = img.width;
         let height = img.height;
 
-        // Calculate new dimensions
         if (width > maxWidth) {
           height = Math.round((height * maxWidth) / width);
           width = maxWidth;
@@ -42,8 +43,8 @@ const compressImage = (file, maxWidth = 1200, quality = 0.7) => {
               reject(new Error("Canvas is empty"));
               return;
             }
-            // Create a new File object with the compressed blob
-            const newFile = new File([blob], file.name, {
+            const baseName = file.name.replace(/\.[^.]+$/, "") || "meeting_photo";
+            const newFile = new File([blob], `${baseName}.jpg`, {
               type: "image/jpeg",
               lastModified: Date.now(),
             });
@@ -59,7 +60,7 @@ const compressImage = (file, maxWidth = 1200, quality = 0.7) => {
   });
 };
 
-function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
+function ButtonPage({ onClose = () => {}, prefillPartner = "", onDirtyChange }) {
   const todaysDate = getDate();
 
   const [chapterName, setChapterName] = useState("");
@@ -67,57 +68,81 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
   const [location, setLocation] = useState("");
   const [conversationTopic, setConversationTopic] = useState("");
   const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [imageUploading, setImageUploading] = useState(false); // Separate loader for image
   const [error, setError] = useState(null);
   const [response, setResponse] = useState(null);
   const [member2Name, setMember2Name] = useState(prefillPartner);
-  const [username, setUsername] = useState("loading...");
+  const [username, setUsername] = useState("");
+  const [userLoading, setUserLoading] = useState(true);
   const [imageUrl, setImageUrl] = useState("");
   const [imageError, setImageError] = useState(null);
+  const closeTimeoutRef = useRef(null);
 
   useEffect(() => {
-    let cancelled = false;
+    const isDirty = Boolean(
+      member2Name || chapterName || location || conversationTopic || imageUrl
+    );
+    onDirtyChange?.(isDirty && !submitted);
+  }, [member2Name, chapterName, location, conversationTopic, imageUrl, submitted, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
     (async () => {
       try {
+        setUserLoading(true);
         const res = await fetch(
           `${import.meta.env.VITE_BACKEND_SERVER}/auth/getuser`,
           {
             method: "GET",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
+            signal: controller.signal,
           }
         );
         if (!res.ok) throw new Error("Failed to fetch user");
         const user = await res.json();
-        if (!cancelled && user?.username) {
+        if (!controller.signal.aborted && user?.username) {
           setUsername(user.username);
         }
       } catch (e) {
+        if (e.name === "AbortError") return;
         console.error(e);
-        setUsername("Unknown");
+        if (!controller.signal.aborted) setUsername("");
+      } finally {
+        if (!controller.signal.aborted) setUserLoading(false);
       }
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 
   const handleImageChange = async (e) => {
     setImageError(null);
-    const originalFile = e.target.files[0];
+    const originalFile = e.target.files?.[0];
     if (!originalFile) return;
 
-    // Optional: Hard block really massive files (e.g., > 20MB) even before compression attempts
+    if (originalFile.type && !ALLOWED_IMAGE_TYPES.has(originalFile.type.toLowerCase())) {
+      setImageError("Unsupported file type. Please select a JPEG, PNG, or WebP image.");
+      e.target.value = null;
+      return;
+    }
+
     if (originalFile.size > 20 * 1024 * 1024) {
-        setImageError("File is too large. Please upload an image smaller than 20MB.");
-        return;
+      setImageError("File is too large. Please upload an image smaller than 20MB.");
+      e.target.value = null;
+      return;
     }
 
     try {
       setImageUploading(true);
-      
-      // 1. Compress the image before uploading
-      // This reduces a 10MB photo to ~300KB usually, preventing server rejections
       const processedFile = await compressImage(originalFile);
 
       const formData = new FormData();
@@ -132,7 +157,6 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
         }
       );
 
-      // Handle server responding with an error (e.g., 413 or 500)
       if (!res.ok) {
         throw new Error(`Upload failed with status: ${res.status}`);
       }
@@ -145,7 +169,6 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
       }
     } catch (err) {
       console.error("Upload Error:", err);
-      // Friendly error message for fetch failures
       if (err.message === "Failed to fetch") {
         setImageError("Network error or file too large. Please try a smaller image.");
       } else {
@@ -153,12 +176,12 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
       }
     } finally {
       setImageUploading(false);
-      // Reset input value to allow re-uploading same file if failed
-      e.target.value = null; 
+      e.target.value = null;
     }
   };
 
   const validateForm = () => {
+    if (userLoading || !username) return "User session is still loading. Please wait a moment.";
     if (!member2Name) return "Please select Member 2.";
     if (!chapterName) return "Please select a Chapter.";
     if (!date) return "Please select a date.";
@@ -169,6 +192,7 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
   };
 
   const handleSubmit = async () => {
+    if (loading || submitted) return;
     setError(null);
     setResponse(null);
 
@@ -191,7 +215,6 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
 
     try {
       setLoading(true);
-      // 1. Submit slip first
       const res = await fetch(
         `${import.meta.env.VITE_BACKEND_SERVER}/slips/one2one/createone2one`,
         {
@@ -201,17 +224,17 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
           credentials: "include",
         }
       );
-      const result = await res.json();
+      const result = await res.json().catch(() => ({}));
 
       if (result?.errors || !res.ok) {
         const errMsg = result?.errors?.[0]
           ? `${result?.errors?.[0].path} : ${result?.errors?.[0].msg}`
-          : (result?.message || "An error occurred during submission.");
+          : (result?.message || result?.error || "An error occurred during submission.");
         setError(errMsg);
         return;
       }
 
-      // 2. Only upon confirmed slip creation success, dispatch notification
+      // Notify partner upon confirmed slip creation
       try {
         const notificationData = {
           receiver: formData.member2_name,
@@ -236,17 +259,12 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
       } catch (notifErr) {
         console.error("Failed to send M2M notification:", notifErr);
       }
-      if (result?.errors ) {
-        const errMsg = result?.errors?.[0]
-          ? `${result?.errors?.[0].path} : ${result?.errors?.[0].msg}`
-          : (result?.message || "An error occurred.");
-        setError(errMsg);
-      } else {
-        setResponse("Slip submitted successfully!");
-        setTimeout(() => {
-          onClose();
-        }, 1000);
-      }
+
+      setSubmitted(true);
+      setResponse("Slip submitted successfully!");
+      closeTimeoutRef.current = setTimeout(() => {
+        onClose();
+      }, 1000);
     } catch (err) {
       setError(err.message || "Submission failed.");
     } finally {
@@ -286,11 +304,11 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
               <EntryField
-                placeholder={username}
+                placeholder={userLoading ? "Loading..." : "Current Member"}
                 label="Member 1 (You)"
                 readOnly={true}
                 type="text"
-                value={username}
+                value={userLoading ? "Loading..." : username}
                 className="bg-gray-50 dark:bg-gray-800"
               />
               <CrossChapterSearch
@@ -357,35 +375,44 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
               <Camera size={16} className="text-amber-500" />
               Proof of Meeting
             </h3>
-            <div className={`p-4 border-2 border-dashed rounded-xl transition-colors ${imageUploading ? "bg-amber-50 border-amber-300" : "border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50 hover:bg-amber-50/50 dark:hover:bg-gray-800/50"}`}>
-              <label className="block w-full cursor-pointer relative">
-                <span className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
-                  Upload Photo *
-                </span>
-                
-                {imageUploading && (
-                  <div className="absolute inset-0 z-10 bg-white/50 dark:bg-black/50 flex items-center justify-center rounded-xl backdrop-blur-sm">
-                     <span className="flex items-center gap-2 text-amber-600 font-semibold text-sm">
-                       <Loader2 className="animate-spin" size={20} /> Optimizing & Uploading...
-                     </span>
-                  </div>
-                )}
+            <div className={`relative p-4 border-2 border-dashed rounded-xl transition-colors ${imageUploading ? "bg-amber-50 border-amber-300" : "border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50 hover:bg-amber-50/50 dark:hover:bg-gray-800/50"}`}>
+              <span className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-4">
+                Upload Photo *
+              </span>
 
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="block w-full text-sm text-gray-500 dark:text-gray-400
-                    file:mr-4 file:py-2.5 file:px-4
-                    file:rounded-xl file:border-0
-                    file:text-sm file:font-semibold
-                    file:bg-amber-100 file:text-amber-700
-                    hover:file:bg-amber-200
-                    dark:file:bg-amber-900/30 dark:file:text-amber-400
-                    cursor-pointer disabled:opacity-50"
-                  disabled={loading || imageUploading}
-                  onChange={handleImageChange}
-                />
-              </label>
+              {imageUploading && (
+                <div className="absolute inset-0 z-10 bg-white/50 dark:bg-black/50 flex items-center justify-center rounded-xl backdrop-blur-sm">
+                   <span className="flex items-center gap-2 text-amber-600 font-semibold text-sm">
+                     <Loader2 className="animate-spin" size={20} /> Optimizing & Uploading...
+                   </span>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <label className="flex-1 flex flex-col items-center justify-center py-4 px-4 bg-amber-100 dark:bg-amber-900/30 hover:bg-amber-200 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-400 rounded-xl cursor-pointer transition-colors border border-amber-200 dark:border-amber-800">
+                  <Camera size={24} className="mb-2" />
+                  <span className="text-sm font-semibold">Take Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    disabled={loading || submitted || imageUploading}
+                    onChange={handleImageChange}
+                  />
+                </label>
+                <label className="flex-1 flex flex-col items-center justify-center py-4 px-4 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl cursor-pointer transition-colors border border-gray-200 dark:border-gray-700">
+                  <ImageIcon size={24} className="mb-2" />
+                  <span className="text-sm font-semibold">Gallery</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={loading || submitted || imageUploading}
+                    onChange={handleImageChange}
+                  />
+                </label>
+              </div>
               {imageUrl && (
                 <div className="mt-4 relative group w-fit">
                   <img src={imageUrl} alt="Meeting Proof" className="h-32 w-auto object-cover rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm" />
@@ -425,11 +452,11 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
               className="flex-1 sm:flex-none px-4 sm:px-8 py-3 text-gray-600 dark:text-gray-300 shadow-sm"
             />
             <FilterButton
-              content={loading ? "Submitting..." : "Submit Slip"}
+              content={submitted ? "Submitted" : loading ? "Submitting..." : "Submit Slip"}
               bg="bg-gradient-to-r from-amber-400 to-yellow-500 dark:from-amber-600 dark:to-yellow-600"
               hover="hover:from-amber-500 hover:to-yellow-600 shadow-lg shadow-amber-500/20 hover:shadow-amber-500/30"
               onClick={handleSubmit}
-              loading={loading}
+              loading={loading || submitted}
               className="flex-1 sm:flex-none px-4 sm:px-8 py-3 text-white font-semibold transform transition hover:-translate-y-0.5"
             />
           </div>

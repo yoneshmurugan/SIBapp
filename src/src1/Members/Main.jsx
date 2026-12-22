@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { Search, RefreshCw, ChevronDown, MapPin, SlidersHorizontal, X, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import MemberCard from './MemberCard';
 import HalfPageLoader from '../../Members/Components/Loader';
+import './Main.css';
 
 const ITEMS_PER_PAGE = 20;
 
@@ -101,19 +102,32 @@ function Main({
   onChange, onClear
 }) {
   const debounceTimeout = useRef(null);
+  const isComposingRef = useRef(false);
+  const [searchInput, setSearchInput] = useState(search);
   const [currentPage, setCurrentPage] = useState(1);
-  const totalPages = Math.ceil(data.length / ITEMS_PER_PAGE);
+  const safeData = Array.isArray(data) ? data : [];
+  const totalPages = Math.ceil(safeData.length / ITEMS_PER_PAGE);
 
   const sorts = ["Name A-Z", "Name Z-A", "Chapter", "Region"];
 
   useEffect(() => {
+    setSearchInput(search);
+  }, [search]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+    };
+  }, []);
+
+  useEffect(() => {
     onChange({ region, chapter, vertical, sort, search });
-  }, [region, chapter, vertical, sort, search]);
+  }, [region, chapter, vertical, sort, search, onChange]);
 
   // Reset to page 1 whenever filters or data length change
   useEffect(() => {
     setCurrentPage(1);
-  }, [region, chapter, vertical, sort, search, data.length]);
+  }, [region, chapter, vertical, sort, search, safeData.length]);
 
   // Bounds safeguard
   useEffect(() => {
@@ -122,20 +136,45 @@ function Main({
     }
   }, [totalPages, currentPage]);
 
-  const clearAllFilters = () => {
-    onClear({ region: "All Regions", chapter: "All Chapters", vertical: "All Verticals", sort: "Name A-Z", search: "" });
-  };
-
-  const handleSearchChange = (e) => {
-    const value = e.target.value;
+  const scheduleSearch = (value) => {
     if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
     debounceTimeout.current = setTimeout(() => setSearch(value), 300);
   };
 
+  const clearAllFilters = () => {
+    if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+    setSearchInput("");
+    onClear({ region: "All Regions", chapter: "All Chapters", vertical: "All Verticals", sort: "Name A-Z", search: "" });
+  };
+
+  const handleClearSearch = () => {
+    if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+    setSearchInput("");
+    setSearch("");
+  };
+
+  const handleSearchChange = (e) => {
+    const value = e.target.value;
+    setSearchInput(value);
+    if (!isComposingRef.current) {
+      scheduleSearch(value);
+    }
+  };
+
+  const handleCompositionStart = () => {
+    isComposingRef.current = true;
+    if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+  };
+
+  const handleCompositionEnd = (e) => {
+    isComposingRef.current = false;
+    scheduleSearch(e.target.value);
+  };
+
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
   const currentMembers = useMemo(
-    () => data.slice(startIndex, startIndex + ITEMS_PER_PAGE),
-    [data, startIndex]
+    () => safeData.slice(startIndex, startIndex + ITEMS_PER_PAGE),
+    [safeData, startIndex]
   );
 
   const handlePageChange = (page) => {
@@ -171,11 +210,13 @@ function Main({
             type="text"
             placeholder="Search directory..."
             className="w-full pl-11 pr-10 py-3.5 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl text-[14px] font-medium focus:ring-2 focus:ring-amber-500/20 transition-all dark:text-white shadow-sm"
-            defaultValue={search}
+            value={searchInput}
             onChange={handleSearchChange}
+            onCompositionStart={handleCompositionStart}
+            onCompositionEnd={handleCompositionEnd}
           />
-          {search && (
-            <button onClick={() => setSearch("")} className="absolute right-4 top-1/2 -translate-y-1/2 p-1.5 hover:bg-gray-100 rounded-full">
+          {searchInput && (
+            <button type="button" onClick={handleClearSearch} aria-label="Clear search" className="absolute right-4 top-1/2 -translate-y-1/2 p-1.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full">
               <X className="w-3.5 h-3.5 text-gray-400" />
             </button>
           )}
@@ -214,7 +255,7 @@ function Main({
         </div>
 
         <div className="flex items-center justify-between px-2 pt-1 border-t border-gray-50 dark:border-gray-800/50 mt-2">
-           <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{data.length} Matched</span>
+           <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{safeData.length} Matched</span>
            <button onClick={clearAllFilters} className="text-[10px] font-black text-amber-600 uppercase tracking-widest hover:underline">Clear All</button>
         </div>
       </section>
@@ -222,7 +263,7 @@ function Main({
       <section className="w-full min-h-[400px]">
         {loading ? (
           <div className="flex justify-center py-20"><HalfPageLoader /></div>
-        ) : data.length > 0 ? (
+        ) : safeData.length > 0 ? (
           <>
             {MemberGrid}
 
@@ -231,8 +272,8 @@ function Main({
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-12 pt-6 border-t border-gray-100 dark:border-gray-800">
                 <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 order-2 sm:order-1">
                   Showing <span className="font-bold text-gray-900 dark:text-white">{startIndex + 1}</span>–
-                  <span className="font-bold text-gray-900 dark:text-white">{Math.min(startIndex + ITEMS_PER_PAGE, data.length)}</span> of{" "}
-                  <span className="font-bold text-gray-900 dark:text-white">{data.length}</span> members
+                  <span className="font-bold text-gray-900 dark:text-white">{Math.min(startIndex + ITEMS_PER_PAGE, safeData.length)}</span> of{" "}
+                  <span className="font-bold text-gray-900 dark:text-white">{safeData.length}</span> members
                 </span>
 
                 <div className="flex items-center justify-center gap-1 sm:gap-1.5 order-1 sm:order-2 flex-wrap">
@@ -296,10 +337,6 @@ function Main({
         )}
       </section>
 
-      <style jsx>{`
-        .no-scrollbar::-webkit-scrollbar { display: none; }
-        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-      `}</style>
     </div>
   );
 }

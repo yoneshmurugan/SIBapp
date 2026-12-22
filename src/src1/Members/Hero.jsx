@@ -1,11 +1,8 @@
 import React from 'react'
-import useFetch from '../../hooks/useFetch'
+import { FALLBACK_PUBLIC_STATS, usePublicStats } from '../data/MainPage/usePublicStats'
 
 function Hero() {
-    const { data: stats } = useFetch(
-        `${import.meta.env.VITE_BACKEND_SERVER}/public/stats`,
-        { method: "GET", credentials: "include" }
-    );
+    const { data: stats } = usePublicStats();
 
     return (
         <div className="container" id="hero" style={{ padding: '30px 20px', background: 'linear-gradient(to bottom, rgba(251, 191, 36, 0.05), transparent)' }}>
@@ -18,7 +15,7 @@ function Hero() {
                     <div className="member-stats flex flex-wrap justify-center gap-8 mb-8">
                         <div className="stat-item bg-white dark:bg-gray-900 p-6 rounded-3xl shadow-sm border border-gray-100 dark:border-gray-800 min-w-[160px]">
                             <span className="stat-number block text-3xl font-black text-amber-500 mb-1">
-                                {stats?.membershipcount || "139"}
+                                {stats?.membershipcount ?? FALLBACK_PUBLIC_STATS.membershipcount}
                             </span>
                             <span className="stat-label text-xs font-bold uppercase tracking-widest text-gray-400">
                                 Active Members
@@ -26,7 +23,7 @@ function Hero() {
                         </div>
                         <div className="stat-item bg-white dark:bg-gray-900 p-6 rounded-3xl shadow-sm border border-gray-100 dark:border-gray-800 min-w-[160px]">
                             <span className="stat-number block text-3xl font-black text-amber-500 mb-1">
-                                {stats?.verticalcount || "15"}+
+                                {stats?.verticalcount ?? FALLBACK_PUBLIC_STATS.verticalcount}+
                             </span>
                             <span className="stat-label text-xs font-bold uppercase tracking-widest text-gray-400">
                                 Business Verticals
@@ -34,7 +31,7 @@ function Hero() {
                         </div>
                         <div className="stat-item bg-white dark:bg-gray-900 p-6 rounded-3xl shadow-sm border border-gray-100 dark:border-gray-800 min-w-[160px]">
                             <span className="stat-number block text-3xl font-black text-amber-500 mb-1">
-                                {stats?.regioncount || "5"}
+                                {stats?.regioncount ?? FALLBACK_PUBLIC_STATS.regioncount}
                             </span>
                             <span className="stat-label text-xs font-bold uppercase tracking-widest text-gray-400">
                                 Regions

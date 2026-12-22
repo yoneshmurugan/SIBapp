@@ -22,7 +22,7 @@ export default function RadioButtons({
 
   const buttonComponent = buttons.map((element, index) => (
     <label
-      key={element.value ?? index}
+      key={element.value ?? `opt-${index}`}
       className="relative inline-flex items-center gap-2 cursor-pointer select-none text-gray-900 dark:text-gray-100"
     >
       <input

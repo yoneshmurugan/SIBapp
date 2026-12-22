@@ -257,19 +257,6 @@ const M2MSlipModal = ({
           </button>
         </div>
       </div>
-
-      {/* Print Styles */}
-      <style jsx>{`
-        @media print {
-          body {
-            background: white;
-          }
-          .fixed {
-            position: static !important;
-            background: white !important;
-          }
-        }
-      `}</style>
     </>
   );
 };

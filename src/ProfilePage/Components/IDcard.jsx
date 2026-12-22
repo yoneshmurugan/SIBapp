@@ -4,27 +4,10 @@ import { X, Download, Phone, Calendar, MapPin, Mail, Globe } from 'lucide-react'
 const IdCardModal = ({ isOpen, onClose, profileData }) => {
   const cardRef = useRef(null);
   const [downloading, setDownloading] = useState(false);
-  const [libLoaded, setLibLoaded] = useState(false);
   const [imgError, setImgError] = useState(false);
 
   // Robustly handle whether profileData is the direct object or an array
   const data = Array.isArray(profileData) ? profileData[0] : (profileData || {});
-
-  // --- HTML2Canvas Loader ---
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.html2canvas) {
-      setLibLoaded(true);
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
-    script.async = true;
-    script.onload = () => setLibLoaded(true);
-    document.body.appendChild(script);
-    return () => {
-      if (document.body.contains(script)) document.body.removeChild(script);
-    };
-  }, []);
 
   // Reset image error state when data changes
   useEffect(() => {
@@ -34,48 +17,51 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
   if (!isOpen) return null;
 
   const handleDownload = async () => {
-    if (!cardRef.current || !window.html2canvas) return;
+    if (!cardRef.current) return;
     setDownloading(true);
 
     try {
+      const { default: html2canvas } = await import('html2canvas');
+
       // 1. Wait for images to load (logos etc)
       const images = cardRef.current.getElementsByTagName('img');
       await Promise.all(Array.from(images).map(img => {
         if (img.complete) return Promise.resolve();
         return new Promise(resolve => {
           img.onload = resolve;
-          img.onerror = resolve; 
+          img.onerror = resolve;
         });
       }));
 
-      // 2. Generate Canvas
-      const canvas = await window.html2canvas(cardRef.current, {
-        useCORS: true,       
-        allowTaint: true,   
-        scale: 4, // High resolution
-        backgroundColor: null, 
+      // 2. Generate Canvas (lazy-loaded html2canvas, CORS-clean, capped scale: 2)
+      const canvas = await html2canvas(cardRef.current, {
+        useCORS: true,
+        scale: 2,
+        backgroundColor: null,
         logging: false,
         imageTimeout: 0,
         onclone: (clonedDoc) => {
-            const clonedCard = clonedDoc.getElementById('capture-target');
-            if(clonedCard) {
-                clonedCard.style.fontFeatureSettings = '"liga" 0';
-                clonedCard.style.transform = 'none';
-            }
+          const clonedCard = clonedDoc.getElementById('capture-target');
+          if (clonedCard) {
+            clonedCard.style.fontFeatureSettings = '"liga" 0';
+            clonedCard.style.transform = 'none';
+          }
         }
       });
 
-      const dataUrl = canvas.toDataURL('image/png', 1.0);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 1.0));
+      if (!blob) throw new Error('Failed to generate ID card image');
+      const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = dataUrl;
-      // Updated to use username for filename as well
+      link.href = objectUrl;
       link.download = `${data?.user?.username || 'Member'}_ID_Card.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch (err) {
       console.error("Failed to download ID card:", err);
-      alert("Download failed. Please check the console.");
+      alert("Download failed. Please try again.");
     } finally {
       setDownloading(false);
     }
@@ -93,14 +79,11 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
   };
 
   if (data?.profile_image_url) {
-    let rawUrl = "";
     if (data.profile_image_url.startsWith("http")) {
-      rawUrl = data.profile_image_url;
+      avatarUrl = data.profile_image_url;
     } else {
-      rawUrl = `${getBackendUrl()}${data.profile_image_url}`;
+      avatarUrl = `${getBackendUrl()}${data.profile_image_url}`;
     }
-    const separator = rawUrl.includes('?') ? '&' : '?';
-    avatarUrl = `${rawUrl}${separator}t=${new Date().getTime()}`;
   }
 
   // Details
@@ -579,8 +562,9 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
             Close
           </button>
           <button 
+            type="button"
             onClick={handleDownload}
-            disabled={downloading || !libLoaded}
+            disabled={downloading}
             className="flex-1 py-2.5 bg-neutral-900 text-white font-bold rounded-lg hover:bg-neutral-800 shadow-md flex items-center justify-center gap-2 text-sm disabled:opacity-70 disabled:cursor-not-allowed"
           >
             {downloading ? "Generating..." : (

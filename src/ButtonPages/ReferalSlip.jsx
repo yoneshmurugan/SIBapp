@@ -5,12 +5,12 @@ import SelectButtons from "../Components/SelectButtons";
 import TextArea from "../Components/TextArea";
 import HeatScale from "../Components/HeatScale";
 import FilterButton from "../Members/Components/FilterButton";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { getDate } from "../utils/getDate.mjs";
 import { Handshake, X, User, FileText, Phone } from "lucide-react";
 import { sanitizeReferralData } from "../utils/slipsSanitization.mjs";
 
-function ButtonPage({ onClose = () => { } }) {
+function ButtonPage({ onClose = () => { }, onDirtyChange }) {
   const todaysDate = getDate();
 
   const [date, setDate] = useState(todaysDate);
@@ -26,10 +26,25 @@ function ButtonPage({ onClose = () => { } }) {
   const [heatScale, setHeatScale] = useState("cold");
   const [contactName, setContactName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState(null);
   const [response, setResponse] = useState(null);
-  const [username, setUsername] = useState("loading...");
+  const [username, setUsername] = useState("");
   const [userData, setUserData] = useState(null);
+  const closeTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    const isDirty = Boolean(
+      to || referralDetails || phone || email || address || comments || contactName
+    );
+    onDirtyChange?.(isDirty && !submitted);
+  }, [to, referralDetails, phone, email, address, comments, contactName, submitted, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (userData) {
@@ -39,7 +54,7 @@ function ButtonPage({ onClose = () => { } }) {
   }, [userData, referralType]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     (async () => {
       try {
         const res = await fetch(
@@ -48,23 +63,33 @@ function ButtonPage({ onClose = () => { } }) {
             method: "GET",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
+            signal: controller.signal,
           }
         );
+        if (!res.ok) throw new Error("Failed to fetch user");
         const user = await res.json();
-        if (!cancelled && user?.username) {
+        if (!controller.signal.aborted && user?.username) {
           setUsername(user.username);
           setFrom(user.username);
         }
       } catch (e) {
-        console.log(e)
+        if (e.name === "AbortError") return;
+        console.error("Error fetching current user:", e);
       }
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 
+  const isValidPhone = (rawPhone) => {
+    if (!rawPhone || !rawPhone.trim()) return true;
+    const digits = rawPhone.replace(/[\s\-()+]/g, "");
+    return /^\d{10,15}$/.test(digits);
+  };
+
   const handler = async () => {
+    if (loading || submitted) return;
     setError(null);
     setResponse(null);
 
@@ -90,6 +115,10 @@ function ButtonPage({ onClose = () => { } }) {
       setError("Please fill in all required fields (*).");
       return;
     }
+    if (!phone.trim() || !isValidPhone(phone)) {
+      setError("Please enter a valid 10-15 digit telephone number.");
+      return;
+    }
     if (data.referral_type === "tier2" && !data.contact_name) {
       setError("Contact Name is required for Tier 2 referrals.");
       return;
@@ -98,7 +127,6 @@ function ButtonPage({ onClose = () => { } }) {
     try {
       setLoading(true);
 
-      // 1. Submit slip first to ensure validation and persistence succeed
       const res = await fetch(
         `${import.meta.env.VITE_BACKEND_SERVER}/slips/referral/createreferral`,
         {
@@ -109,7 +137,7 @@ function ButtonPage({ onClose = () => { } }) {
         }
       );
 
-      const result = await res.json();
+      const result = await res.json().catch(() => ({}));
 
       if (result?.errors || result?.message === "error" || result?.error || !res.ok) {
         const errMsg =
@@ -120,7 +148,7 @@ function ButtonPage({ onClose = () => { } }) {
         return;
       }
 
-      // 2. Only upon confirmed slip creation success, dispatch push & in-app notification
+      // Notify recipient upon confirmed slip creation
       try {
         const notificationData = {
           receiver: data.referee_username,
@@ -150,22 +178,15 @@ function ButtonPage({ onClose = () => { } }) {
         console.error("Failed to send referral notification:", notifErr);
       }
 
-      if (result?.errors || result?.message === "error" || result?.error) {
-        const errMsg =
-          result?.errors?.[0]
-            ? `${result?.errors?.[0].path} : ${result?.errors?.[0].msg}`
-            : result?.message || result?.error || "An error occurred.";
-        setError(String(errMsg));
-      } else {
-        const okText =
-          typeof result === "string"
-            ? result
-            : result?.message || "Referral created successfully.";
-        setResponse(okText);
-        setTimeout(() => {
-          onClose();
-        }, 500);
-      }
+      const okText =
+        typeof result === "string"
+          ? result
+          : result?.message || "Referral created successfully.";
+      setSubmitted(true);
+      setResponse(okText);
+      closeTimeoutRef.current = setTimeout(() => {
+        onClose();
+      }, 500);
     } catch (err) {
       setError(err?.message || "Network error.");
     } finally {
@@ -290,7 +311,7 @@ function ButtonPage({ onClose = () => { } }) {
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
               <EntryField
-                type="text"
+                type="tel"
                 placeholder="Phone Number"
                 label="Telephone *"
                 value={phone}
@@ -350,11 +371,11 @@ function ButtonPage({ onClose = () => { } }) {
               className="flex-1 sm:flex-none px-4 sm:px-8 py-3 text-gray-600 dark:text-gray-300 shadow-sm"
             />
             <FilterButton
-              content={loading ? "Sending..." : "Submit Referral"}
+              content={submitted ? "Submitted" : loading ? "Sending..." : "Submit Referral"}
               bg="bg-gradient-to-r from-amber-400 to-yellow-500 dark:from-amber-600 dark:to-yellow-600"
               hover="hover:from-amber-500 hover:to-yellow-600 shadow-lg shadow-amber-500/20 hover:shadow-amber-500/30"
               onClick={handler}
-              loading={loading}
+              loading={loading || submitted}
               className="flex-1 sm:flex-none px-4 sm:px-8 py-3 text-white font-semibold transform transition hover:-translate-y-0.5"
             />
           </div>

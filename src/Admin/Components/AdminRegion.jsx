@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import TransferChapterAdmin from '../../MainPage/TransferChapterAdmin.jsx';
 import { useNavigate } from 'react-router-dom';
+import useFetch from '../../hooks/useFetch';
 import {
   Plus,
   MapPin,
@@ -34,8 +36,7 @@ const StatusBadge = ({ status }) => {
 
 export default function RegionChapterManager() {
   const [regions, setRegions] = useState([]);
-  // const [chapters, setChapters] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const [isRegionModalOpen, setIsRegionModalOpen] = useState(false);
   const [isChapterModalOpen, setIsChapterModalOpen] = useState(false);
@@ -54,67 +55,69 @@ export default function RegionChapterManager() {
   const [error, setError] = useState(null);
 
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const backendUrl = import.meta.env.VITE_BACKEND_SERVER;
+
+  const {
+    data: regionsData,
+    loading: regionsLoading,
+    error: regionsError,
+  } = useFetch(`${backendUrl}/admin/region/getallregions`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  const {
+    data: chaptersData,
+    loading: chaptersLoading,
+    error: chaptersError,
+  } = useFetch(`${backendUrl}/chapter/main/getallchapters`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  const loading = regionsLoading || chaptersLoading;
+  const busy = loading || saving;
 
   useEffect(() => {
-    async function fetchData() {
-      setLoading(true);
-      setError(null);
-      try {
-        const [regionsRes, chaptersRes] = await Promise.all([
-          fetch(`${import.meta.env.VITE_BACKEND_SERVER}/admin/region/getallregions`, {
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-          }),
-          fetch(`${import.meta.env.VITE_BACKEND_SERVER}/chapter/main/getallchapters`, {
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-          }),
-        ]);
-        if (!regionsRes.ok || !chaptersRes.ok) {
-          throw new Error("Failed to fetch regions or chapters.");
-        }
-        const regionsData = await regionsRes.json();
-        const chaptersData = await chaptersRes.json();
-
-        const regionMap = {};
-        regionsData.forEach(region => {
-          regionMap[region._id] = {
-            id: region._id,
-            name: region.region_name,
-            code: region.region_code,
-            country: region.country,
-            status: 'Active',
-            chapters: [],
-          };
-        });
-
-        chaptersData.forEach(chapter => {
-          const regionId = chapter.region?._id;
-          if (regionMap[regionId]) {
-            regionMap[regionId].chapters.push({
-              id: chapter._id,
-              name: chapter.chapter_name,
-              code: chapter.chapter_code,
-              status: chapter.chapter_status ? 'Active' : 'Inactive',
-              meetingDay: chapter.meeting_day,
-              meetingTime: chapter.meeting_time,
-              meetingLocation: chapter.meeting_location,
-              meetingAddress: chapter.meeting_address,
-            });
-          }
-        });
-
-        setRegions(Object.values(regionMap));
-        // setChapters(chaptersData);
-      } catch (err) {
-        setError(err.message || 'Error fetching data');
-        setRegions([]);
-        // setChapters([]);
-      }
-      setLoading(false);
+    if (regionsError || chaptersError) {
+      setError('Failed to fetch regions or chapters.');
+      setRegions([]);
+      return;
     }
-    fetchData();
-  }, []);
+    if (!Array.isArray(regionsData) || !Array.isArray(chaptersData)) return;
+
+    const regionMap = {};
+    regionsData.forEach((region) => {
+      regionMap[region._id] = {
+        id: region._id,
+        name: region.region_name,
+        code: region.region_code,
+        country: region.country,
+        status: 'Active',
+        chapters: [],
+      };
+    });
+
+    chaptersData.forEach((chapter) => {
+      const regionId = chapter.region?._id;
+      if (regionMap[regionId]) {
+        regionMap[regionId].chapters.push({
+          id: chapter._id,
+          name: chapter.chapter_name,
+          code: chapter.chapter_code,
+          status: chapter.chapter_status ? 'Active' : 'Inactive',
+          meetingDay: chapter.meeting_day,
+          meetingTime: chapter.meeting_time,
+          meetingLocation: chapter.meeting_location,
+          meetingAddress: chapter.meeting_address,
+        });
+      }
+    });
+
+    setError(null);
+    setRegions(Object.values(regionMap));
+  }, [regionsData, chaptersData, regionsError, chaptersError]);
 
   const filteredRegions = useMemo(() => {
     if (!searchQuery) return regions;
@@ -150,16 +153,17 @@ export default function RegionChapterManager() {
 
   const handleRegionSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setError(null);
-    if (editingId) {
-      // Update region via API
-      try {
+    setSaving(true);
+    try {
+      if (editingId) {
         const res = await fetch(
-          `${import.meta.env.VITE_BACKEND_SERVER}/admin/region/updateregionbyid/${editingId}`,
+          `${backendUrl}/admin/region/updateregionbyid/${editingId}`,
           {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
             body: JSON.stringify({
               region_name: regionForm.name,
               region_code: regionForm.code,
@@ -167,21 +171,17 @@ export default function RegionChapterManager() {
             }),
           }
         );
-        if (!res.ok) throw new Error("Failed to update region.");
-        setRegions(regions.map(r => r.id === editingId ? { ...r, ...regionForm } : r));
+        if (!res.ok) throw new Error('Failed to update region.');
+        setRegions((prev) => prev.map((r) => (r.id === editingId ? { ...r, ...regionForm } : r)));
         setIsRegionModalOpen(false);
-      } catch (err) {
-        setError(err.message || "Error updating region.");
-      }
-    } else {
-      // CREATE region via API
-      try {
+        queryClient.invalidateQueries({ queryKey: ['fetch', `${backendUrl}/admin/region/getallregions`] });
+      } else {
         const res = await fetch(
-          `${import.meta.env.VITE_BACKEND_SERVER}/admin/region/createregion`,
+          `${backendUrl}/admin/region/createregion`,
           {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
             body: JSON.stringify({
               region_name: regionForm.name,
               region_code: regionForm.code,
@@ -189,7 +189,7 @@ export default function RegionChapterManager() {
             }),
           }
         );
-        if (!res.ok) throw new Error("Failed to create region.");
+        if (!res.ok) throw new Error('Failed to create region.');
         const data = await res.json();
         const newRegion = {
           id: data._id,
@@ -197,13 +197,16 @@ export default function RegionChapterManager() {
           code: data.region_code,
           country: data.country,
           status: 'Active',
-          chapters: []
+          chapters: [],
         };
-        setRegions([...regions, newRegion]);
+        setRegions((prev) => [...prev, newRegion]);
         setIsRegionModalOpen(false);
-      } catch (err) {
-        setError(err.message || "Error creating region.");
+        queryClient.invalidateQueries({ queryKey: ['fetch', `${backendUrl}/admin/region/getallregions`] });
       }
+    } catch (err) {
+      setError(err.message || 'Error saving region.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -233,7 +236,9 @@ export default function RegionChapterManager() {
 
   const handleChapterSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setError(null);
+    setSaving(true);
     const regionObj = regions.find(r => r.id === activeRegionId);
     const newChapterData = {
       id: editingId || Date.now().toString(),
@@ -246,11 +251,10 @@ export default function RegionChapterManager() {
       meetingAddress: chapterForm.address
     };
 
-    if (editingId) {
-      // Update chapter via API
-      try {
+    try {
+      if (editingId) {
         const res = await fetch(
-          `${import.meta.env.VITE_BACKEND_SERVER}/chapter/main/updatechapterbyid/${editingId}`,
+          `${backendUrl}/chapter/main/updatechapterbyid/${editingId}`,
           {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
@@ -270,25 +274,22 @@ export default function RegionChapterManager() {
           }
         );
         if (!res.ok) throw new Error("Failed to update chapter.");
-        setRegions(regions.map(region => {
-          if (region.id === activeRegionId) {
-            return {
-              ...region,
-              chapters: region.chapters.map(c => c.id === editingId ? { ...c, ...newChapterData } : c)
-            };
-          }
-          return region;
-        }));
+        setRegions((prev) =>
+          prev.map((region) => {
+            if (region.id === activeRegionId) {
+              return {
+                ...region,
+                chapters: region.chapters.map((c) => (c.id === editingId ? { ...c, ...newChapterData } : c)),
+              };
+            }
+            return region;
+          })
+        );
         setIsChapterModalOpen(false);
-      } catch (err) {
-        setError(err.message || "Error updating chapter.");
-      }
-    } else {
-      // CREATE chapter via API
-      try {
-        setLoading(true);
+        queryClient.invalidateQueries({ queryKey: ['fetch', `${backendUrl}/chapter/main/getallchapters`] });
+      } else {
         const res = await fetch(
-          `${import.meta.env.VITE_BACKEND_SERVER}/chapter/main/createchapter`,
+          `${backendUrl}/chapter/main/createchapter`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -309,9 +310,33 @@ export default function RegionChapterManager() {
           }
         );
         if (!res.ok) throw new Error("Failed to create chapter.");
-        // Membership creation
+        const data = await res.json();
+
+        const createdChapter = {
+          id: data._id,
+          name: data.chapter_name,
+          code: data.chapter_code,
+          status: data.chapter_status ? "Active" : "Inactive",
+          meetingDay: data.meeting_day,
+          meetingTime: data.meeting_time,
+          meetingLocation: data.meeting_location,
+          meetingAddress: data.meeting_address,
+        };
+        setRegions((prev) =>
+          prev.map((region) => {
+            if (region.id === activeRegionId) {
+              return {
+                ...region,
+                chapters: [...region.chapters, createdChapter],
+              };
+            }
+            return region;
+          })
+        );
+        queryClient.invalidateQueries({ queryKey: ['fetch', `${backendUrl}/chapter/main/getallchapters`] });
+
         const presidentRes = await fetch(
-          `${import.meta.env.VITE_BACKEND_SERVER}/chapter/membership/createpresident`,
+          `${backendUrl}/chapter/membership/createpresident`,
           {
             method: "POST",
             credentials: "include",
@@ -326,9 +351,9 @@ export default function RegionChapterManager() {
             })
           }
         );
-        if (!presidentRes.ok) throw new Error("Failed to create SIBSangam member.");
+        if (!presidentRes.ok) throw new Error("Chapter created, but failed to add SIBSangam member.");
         const visitorRes = await fetch(
-          `${import.meta.env.VITE_BACKEND_SERVER}/chapter/membership/createpresident`,
+          `${backendUrl}/chapter/membership/createpresident`,
           {
             method: "POST",
             credentials: "include",
@@ -343,35 +368,15 @@ export default function RegionChapterManager() {
             })
           }
         );
-        if (!visitorRes.ok) throw new Error("Failed to create Visitors member.");
-        const data = await res.json();
-        const createdChapter = {
-          id: data._id,
-          name: data.chapter_name,
-          code: data.chapter_code,
-          status: data.chapter_status ? "Active" : "Inactive",
-          meetingDay: data.meeting_day,
-          meetingTime: data.meeting_time,
-          meetingLocation: data.meeting_location,
-          meetingAddress: data.meeting_address,
-        };
-        setRegions(regions.map(region => {
-          if (region.id === activeRegionId) {
-            return {
-              ...region,
-              chapters: [...region.chapters, createdChapter]
-            };
-          }
-          return region;
-        }));
+        if (!visitorRes.ok) throw new Error("Chapter created, but failed to add Visitors member.");
+
         setIsChapterModalOpen(false);
-        if (!editingId) {
-          setExpandedRegions(prev => ({ ...prev, [activeRegionId]: true }));
-        }
-        setLoading(false);
-      } catch (err) {
-        setError(err.message || "Error creating chapter.");
+        setExpandedRegions(prev => ({ ...prev, [activeRegionId]: true }));
       }
+    } catch (err) {
+      setError(err.message || "Error saving chapter.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -637,9 +642,9 @@ export default function RegionChapterManager() {
                   </div>
                 </div>
                 <div className="pt-6 flex justify-end gap-3 border-t border-gray-100 dark:border-gray-700">
-                  <button type="button" onClick={() => setIsRegionModalOpen(false)} className="px-5 py-2.5 text-gray-600 dark:text-gray-400 font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors" disabled={loading} style={loading ? { opacity: 0.6, cursor: 'not-allowed' } : {}}>Cancel</button>
-                  <button type="submit" className="px-6 py-2.5 bg-black dark:bg-white text-white dark:text-black font-bold rounded-lg hover:bg-gray-800 dark:hover:bg-gray-200 border-b-4 border-yellow-500 active:border-b-0 active:mt-1 transition-all" disabled={loading} style={loading ? { opacity: 0.6, cursor: 'not-allowed' } : {}}>
-                    {editingId ? 'Save Changes' : 'Create Region'}
+                  <button type="button" onClick={() => setIsRegionModalOpen(false)} className="px-5 py-2.5 text-gray-600 dark:text-gray-400 font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors" disabled={busy} style={busy ? { opacity: 0.6, cursor: 'not-allowed' } : {}}>Cancel</button>
+                  <button type="submit" className="px-6 py-2.5 bg-black dark:bg-white text-white dark:text-black font-bold rounded-lg hover:bg-gray-800 dark:hover:bg-gray-200 border-b-4 border-yellow-500 active:border-b-0 active:mt-1 transition-all" disabled={busy} style={busy ? { opacity: 0.6, cursor: 'not-allowed' } : {}}>
+                    {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Create Region'}
                   </button>
                 </div>
               </form>
@@ -745,9 +750,9 @@ export default function RegionChapterManager() {
                   </div>
                 </div>
                 <div className="md:col-span-2 pt-6 flex justify-end gap-3 border-t border-gray-100 dark:border-gray-700 mt-2">
-                  <button type="button" onClick={() => setIsChapterModalOpen(false)} className="px-5 py-2.5 text-gray-600 dark:text-gray-400 font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors" disabled={loading} style={loading ? { opacity: 0.6, cursor: 'not-allowed' } : {}}>Cancel</button>
-                  <button type="submit" className="px-6 py-2.5 bg-red-600 text-white font-bold rounded-lg hover:bg-red-700 shadow-lg shadow-red-600/30 transition-all" disabled={loading} style={loading ? { opacity: 0.6, cursor: 'not-allowed' } : {}}>
-                    {editingId ? 'Update Chapter' : 'Launch Chapter'}
+                  <button type="button" onClick={() => setIsChapterModalOpen(false)} className="px-5 py-2.5 text-gray-600 dark:text-gray-400 font-semibold hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors" disabled={busy} style={busy ? { opacity: 0.6, cursor: 'not-allowed' } : {}}>Cancel</button>
+                  <button type="submit" className="px-6 py-2.5 bg-red-600 text-white font-bold rounded-lg hover:bg-red-700 shadow-lg shadow-red-600/30 transition-all" disabled={busy} style={busy ? { opacity: 0.6, cursor: 'not-allowed' } : {}}>
+                    {saving ? 'Saving...' : editingId ? 'Update Chapter' : 'Launch Chapter'}
                   </button>
                 </div>
               </form>

@@ -120,11 +120,14 @@ export default function CreateMemberForm() {
                     })
                 }
             );
-            const membershipJson = await membershipRes.json();
+            const membershipJson = await membershipRes.json().catch(() => ({}));
+            if (!membershipRes.ok) {
+                throw new Error(membershipJson.message || membershipJson.error || "Membership creation failed");
+            }
 
             const payload = {
                 receiver: form.username,
-                header: "👋 Welcome to SIB Platform",
+                header: "Welcome to SIB Platform",
                 content: `Hello and welcome to the Sengunthar In Business family! Your account has been created successfully. You can now log in to access all features and participate in chapter activities. If you have any questions or need assistance, feel free to reach out to support.`
             };
 
@@ -136,11 +139,7 @@ export default function CreateMemberForm() {
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(payload)
                 }
-            );
-
-            if (!membershipRes.ok) {
-                throw new Error(membershipJson.message || membershipJson.error || "Membership creation failed");
-            }
+            ).catch(() => null);
             setShowSuccess(true);
             setTimeout(() => setShowSuccess(false), 2500);
             setForm({
@@ -266,7 +265,7 @@ export default function CreateMemberForm() {
                 <div className="text-xs text-center text-gray-500 dark:text-gray-400 mt-4">
                     All fields are required
                 </div>
-                <div className="text-md text-center text-gray-200 dark:text-gray-400 mt-4">
+                <div className="text-sm text-center text-gray-500 dark:text-gray-400 mt-4">
                     Note*: User credentials will be sent to the user by the system.
                 </div>
                 {apiError && (

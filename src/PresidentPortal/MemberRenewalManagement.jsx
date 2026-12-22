@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { HiArrowUp, HiArrowDown, HiCheck, HiX } from "react-icons/hi";
 import { Bell, Smartphone, Send } from "lucide-react";
+import useFetch from "../hooks/useFetch";
+import { downloadCsvFile } from "../utils/csv";
+import { getDate } from "../utils/getDate.mjs";
 
 // MemberCard with Selection Checkbox
 const MemberCard = ({ member, onSendReminder, loading, onrenewuser, selected, onToggleSelect, notifyInApp, notifyPush }) => (
@@ -54,17 +57,22 @@ const MemberCard = ({ member, onSendReminder, loading, onrenewuser, selected, on
         <Send size={14} />
         <span>{loading ? 'Sending...' : 'Remind'}</span>
       </button>
-      {member.phone && (
-        <button
-          onClick={() => {
-            const msg = `Action Required: Membership Renewal\nHi ${member.name}!\n\nYour SIB membership in the ${member.chapter} chapter is up for renewal on ${member.dueDate}.\n\nDon't lose out on your exclusive network and benefits. Please complete your renewal soon to stay active!`;
-            window.open(`https://wa.me/${member.phone}?text=${encodeURIComponent(msg)}`, '_blank');
-          }}
-          className="px-4 py-2 rounded-lg font-medium text-sm border border-green-500 bg-green-500 text-white hover:bg-green-600 transition-colors duration-200 flex-grow sm:flex-grow-0"
-        >
-          WhatsApp
-        </button>
-      )}
+      {member.phone && (() => {
+        const safePhone = String(member.phone).replace(/\D/g, '');
+        if (!safePhone) return null;
+        return (
+          <button
+            type="button"
+            onClick={() => {
+              const msg = `Action Required: Membership Renewal\nHi ${member.name}!\n\nYour SIB membership in the ${member.chapter} chapter is up for renewal on ${member.dueDate}.\n\nDon't lose out on your exclusive network and benefits. Please complete your renewal soon to stay active!`;
+              window.open(`https://wa.me/${safePhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+            }}
+            className="px-4 py-2 rounded-lg font-medium text-sm border border-green-500 bg-green-500 text-white hover:bg-green-600 transition-colors duration-200 flex-grow sm:flex-grow-0"
+          >
+            WhatsApp
+          </button>
+        );
+      })()}
       <button
         onClick={() => onrenewuser(member)}
         disabled={loading}
@@ -124,7 +132,6 @@ function getStartOfDay(date) {
 const MemberRenewalManagement = ({ refreshTrigger }) => {
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [fetching, setFetching] = useState(false);
   const [selectedReminder, setSelectedReminder] = useState(null);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
@@ -146,29 +153,25 @@ const MemberRenewalManagement = ({ refreshTrigger }) => {
   const [notifyInApp, setNotifyInApp] = useState(true);
   const [notifyPush, setNotifyPush] = useState(true);
 
-  useEffect(() => {
-    fetchMembers();
-  }, [refreshTrigger]);
+  const {
+    data: membershipsRaw,
+    loading: fetching,
+    error: fetchError,
+    refetch: fetchMembers,
+  } = useFetch(
+    `${import.meta.env.VITE_BACKEND_SERVER}/chapter/membership/getallmemberships`,
+    { method: "GET", credentials: "include" }
+  );
 
-  // Clear selections when filter changes to avoid confusion
   useEffect(() => {
-    setSelectedMembers([]);
-  }, [activeFilter]);
-
-  const fetchMembers = async () => {
-    setFetching(true);
+    if (fetchError) {
+      setError("Failed to load memberships");
+      return;
+    }
+    if (!Array.isArray(membershipsRaw)) return;
     setError(null);
-    try {
-      const res = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/chapter/membership/getallmemberships`, {
-        credentials: "include",
-        method: "GET"
-      });
-      if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.error || "Failed to load memberships");
-      }
-      const list = await res.json();
-      setMembers(list.map(m => ({
+    setMembers(
+      membershipsRaw.map((m) => ({
         id: m._id,
         name: m.user?.username || "Unknown",
         userId: m.user?._id,
@@ -179,13 +182,20 @@ const MemberRenewalManagement = ({ refreshTrigger }) => {
         status: getStatus(m.renewal_date, m.membership_status),
         chapter: m.chapter?.chapter_name || "",
         membershipStatus: m.membership_status,
-      })));
-    } catch (err) {
-      setError(err.message || "Failed to fetch members");
-    } finally {
-      setFetching(false);
+      }))
+    );
+  }, [membershipsRaw, fetchError]);
+
+  useEffect(() => {
+    if (refreshTrigger > 0) {
+      fetchMembers();
     }
-  };
+  }, [refreshTrigger, fetchMembers]);
+
+  // Clear selections when filter changes to avoid confusion
+  useEffect(() => {
+    setSelectedMembers([]);
+  }, [activeFilter]);
 
   const getFilteredMembers = () => {
     const now = new Date();
@@ -400,13 +410,18 @@ const MemberRenewalManagement = ({ refreshTrigger }) => {
   };
 
   const handleRenewUserrequest = async () => {
+    if (!renewDate) {
+      setError("Please select a new renewal date.");
+      return;
+    }
+    if (!memberToRenew) return;
     setLoading(true);
     setError(null);
     setSuccess(null);
     try {
       const payload = {
         renewal_date: renewDate,
-        membership_status : true
+        membership_status: true
       };
 
       const res = await fetch(
@@ -418,8 +433,13 @@ const MemberRenewalManagement = ({ refreshTrigger }) => {
           body: JSON.stringify(payload)
         }
       );
-      
-      // Notify (Only for single renewal based on existing code)
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to renew membership");
+      }
+
+      // Notify only after renewal succeeds on the server
       await fetch(
         `${import.meta.env.VITE_BACKEND_SERVER}/notification/createnotificationwithoutsender`,
         {
@@ -427,19 +447,15 @@ const MemberRenewalManagement = ({ refreshTrigger }) => {
           credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            receiver: memberToRenew.name,
-            header: `🎉 Membership Renewal Successful!`,
+            receiver: memberToRenew.userId || memberToRenew.name,
+            header: "Membership Renewal Successful!",
             content: `Hi ${memberToRenew.name}, great news!\n\nYour membership in ${memberToRenew.chapter} has been successfully renewed! Your new due date is ${renewDate}.\n\nThank you for being a valued member of the SIB family!`
           })
         }
-      );
+      ).catch(() => null);
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to renew membership");
-      }
       setSuccess(`Membership renewed for ${memberToRenew.name}`);
-      fetchMembers(); // Refresh list to show updated dates
+      fetchMembers();
     }
     catch (err) {
       setError(`Failed to renew membership for ${memberToRenew.name}: ${err.message}`);
@@ -587,26 +603,15 @@ const MemberRenewalManagement = ({ refreshTrigger }) => {
         return;
       }
 
-      const csvContent = [
+      downloadCsvFile(
+        `member_renewals_${getDate()}.csv`,
         ["Name", "Email", "Due Date", "Status", "Chapter"],
-        ...visibleMembers.map((m) => [m.name, m.email, m.dueDate, m.status, m.chapter]),
-      ]
-        .map((row) => row.map(cell => `"${cell}"`).join(","))
-        .join("\n");
-
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.setAttribute("href", url);
-      link.setAttribute("download", `member_renewals_${new Date().toISOString().split('T')[0]}.csv`);
-      link.style.visibility = "hidden";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+        visibleMembers.map((m) => [m.name, m.email, m.dueDate, m.status, m.chapter])
+      );
 
       setSuccess("Export completed successfully");
       setTimeout(() => setSuccess(null), 3000);
-    } catch (err) {
+    } catch {
       setError("Failed to export list");
       setTimeout(() => setError(null), 3000);
     }

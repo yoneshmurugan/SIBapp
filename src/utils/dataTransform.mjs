@@ -5,13 +5,17 @@ export function transformWeeklyData(summary) {
 
   const allWeeksSet = new Set();
   [summary.referral_given, summary.tyftb_given, summary.M2M].forEach(arr => {
-    arrSafe(arr).forEach(item => allWeeksSet.add(item._id.week));
+    arrSafe(arr).forEach(item => {
+      if (item?._id?.week != null) allWeeksSet.add(item._id.week);
+    });
   });
   const allWeeks = Array.from(allWeeksSet).sort((a, b) => a - b);
 
   const mapArr = arr => {
     const map = {};
-    arrSafe(arr).forEach(item => map[item._id.week] = item.count);
+    arrSafe(arr).forEach(item => {
+      if (item?._id?.week != null) map[item._id.week] = item.count;
+    });
     return map;
   };
 

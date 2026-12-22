@@ -40,7 +40,25 @@ const blobToBase64 = (blob) => new Promise((resolve, reject) => {
   reader.readAsDataURL(blob);
 });
 
-const hotLabel = { hot:"🌶️ Hot", warm:"☀️ Warm", cold:"🌤️ Cold" };
+const hotLabel = { hot: "Hot", warm: "Warm", cold: "Cold" };
+
+const ACCENT_THEMES = {
+  amber: {
+    cardBorder: "border-amber-200 dark:border-amber-800/50",
+    headerBg: "bg-amber-50 dark:bg-amber-900/20 border-amber-100 dark:border-amber-800/40",
+    iconText: "text-amber-600 dark:text-amber-400",
+  },
+  rose: {
+    cardBorder: "border-rose-200 dark:border-rose-800/50",
+    headerBg: "bg-rose-50 dark:bg-rose-900/20 border-rose-100 dark:border-rose-800/40",
+    iconText: "text-rose-600 dark:text-rose-400",
+  },
+  sky: {
+    cardBorder: "border-sky-200 dark:border-sky-800/50",
+    headerBg: "bg-sky-50 dark:bg-sky-900/20 border-sky-100 dark:border-sky-800/40",
+    iconText: "text-sky-600 dark:text-sky-400",
+  },
+};
 
 const statusBadge = (s) => {
   const map = {
@@ -56,15 +74,18 @@ const statusBadge = (s) => {
 };
 
 /* ─── re-usable section card ──────────────────────────── */
-const Section = ({ title, icon: Icon, accentColor = "amber", children }) => (
-  <div className={`rounded-2xl border bg-white dark:bg-gray-800/60 border-${accentColor}-200 dark:border-${accentColor}-800/50 overflow-hidden`}>
-    <div className={`flex items-center gap-2 px-4 py-3 bg-${accentColor}-50 dark:bg-${accentColor}-900/20 border-b border-${accentColor}-100 dark:border-${accentColor}-800/40`}>
-      <Icon className={`w-4 h-4 text-${accentColor}-600 dark:text-${accentColor}-400`} />
-      <span className="text-xs font-bold uppercase tracking-widest text-gray-600 dark:text-gray-300">{title}</span>
+const Section = ({ title, icon: Icon, accentColor = "amber", children }) => {
+  const theme = ACCENT_THEMES[accentColor] || ACCENT_THEMES.amber;
+  return (
+    <div className={`rounded-2xl border bg-white dark:bg-gray-800/60 ${theme.cardBorder} overflow-hidden`}>
+      <div className={`flex items-center gap-2 px-4 py-3 ${theme.headerBg} border-b`}>
+        <Icon className={`w-4 h-4 ${theme.iconText}`} />
+        <span className="text-xs font-bold uppercase tracking-widest text-gray-600 dark:text-gray-300">{title}</span>
+      </div>
+      <div className="p-4 space-y-3">{children}</div>
     </div>
-    <div className="p-4 space-y-3">{children}</div>
-  </div>
-);
+  );
+};
 
 const Row = ({ label, value }) => (
   <div className="flex flex-col">
@@ -189,7 +210,7 @@ const RenderM2M = ({ data }) => (
 const buildShareText = (content) => {
   if (!content) return "";
   const type = content.type?.toUpperCase();
-  const lines = [`📋 SIB ${type} Slip`];
+  const lines = [`SIB ${type} Slip`];
   if (content.direction) lines.push(`Direction: ${content.direction}`);
   if (content.payer?.name || content.member1?.name || content.referrer?.name)
     lines.push(`From: ${content.payer?.name || content.member1?.name || content.referrer?.name || "N/A"}`);
@@ -207,6 +228,7 @@ const buildShareText = (content) => {
 
 /* ─── API route map ───────────────────────────────────── */
 const API = {
+  tyb:     { delete: "slips/tyftb/deletetyftbbyid",   update: "slips/tyftb/updatetyftbbyid" },
   tyftb:   { delete: "slips/tyftb/deletetyftbbyid",   update: "slips/tyftb/updatetyftbbyid" },
   referral:{ delete: "slips/referral/deleterefferalbyid", update: "slips/referral/updaterefferalbyid" },
   m2m:     { delete: "slips/one2one/deleteone2onebyid",update: "slips/one2one/updateone2onebyid" },
@@ -214,6 +236,11 @@ const API = {
 
 /* ─── Editable fields per type ────────────────────────── */
 const editableFields = {
+  tyb: [
+    { key: "business_description", label: "Description", type: "text" },
+    { key: "business_amount",      label: "Amount (₹)",  type: "number" },
+    { key: "business_type",        label: "Business Type", type: "text" },
+  ],
   tyftb: [
     { key: "business_description", label: "Description", type: "text" },
     { key: "business_amount",      label: "Amount (₹)",  type: "number" },
@@ -281,8 +308,6 @@ export function ModalViewer({ content = {}, onAction }) {
         try {
           // encode URI to handle spaces in Firebase Storage paths
           const safeUrl = encodeURI(content.image_url);
-          console.log("[Share] Native downloading image:", safeUrl);
-          
           const fileName = `m2m_${Date.now()}.jpg`;
           
           // Download directly to device cache
@@ -298,7 +323,6 @@ export function ModalViewer({ content = {}, onAction }) {
             directory: Directory.Cache
           });
           
-          console.log("[Share] Valid file URI:", uriResult.uri);
           files = [uriResult.uri];
         } catch (err) {
           console.error("[Share] Native image download failed:", err);
@@ -496,13 +520,13 @@ export function ModalViewer({ content = {}, onAction }) {
                     onClick={openEdit}
                     className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400 font-bold text-sm hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-all active:scale-95"
                   >
-                    ✏️ Edit
+                    Edit
                   </button>
                   <button
                     onClick={() => setView("confirmDelete")}
                     className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 font-bold text-sm hover:bg-red-100 dark:hover:bg-red-900/40 transition-all active:scale-95"
                   >
-                    🗑️ Delete
+                    Delete
                   </button>
                 </div>
               )}
@@ -548,8 +572,8 @@ export function ModalViewer({ content = {}, onAction }) {
           {/* ── Confirm Delete View ── */}
           {view === "confirmDelete" && (
             <div className="space-y-5 pb-6 flex flex-col items-center text-center pt-4">
-              <div className="w-16 h-16 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center">
-                <span className="text-3xl">🗑️</span>
+              <div className="w-16 h-16 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center text-red-600 dark:text-red-400">
+                <AlertCircle className="w-8 h-8" />
               </div>
               <div>
                 <h4 className="text-lg font-bold text-gray-900 dark:text-white">Delete {label}?</h4>

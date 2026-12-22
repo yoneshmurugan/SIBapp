@@ -1,33 +1,33 @@
-import { useState, useEffect } from "react";
+import { useQuery } from '@tanstack/react-query';
 
 function useSession() {
-  const [isValid, setIsValid] = useState(null);
-
-  useEffect(() => {
-    const abortController = new AbortController();
-
-    fetch(`${import.meta.env.VITE_BACKEND_SERVER}/auth/profile`, {
-      credentials: "include",
-      signal: abortController.signal,
-    })
-      .then(res => {
-        if (!res.ok) throw new Error("No session");
-        return res.json();
-      })
-      .then(data => setIsValid(Boolean(data.user)))
-      .catch(err => {
-        if (err.name !== "AbortError") {
-          console.error("Session fetch error:", err);
-          setIsValid(false);
-        }
+  const { data, isLoading } = useQuery({
+    queryKey: ['auth', 'session'],
+    queryFn: async ({ signal }) => {
+      const res = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/auth/profile`, {
+        credentials: 'include',
+        signal,
       });
+      if (res.status === 401 || res.status === 403) {
+        return false;
+      }
+      if (!res.ok) {
+        const err = new Error(`Session check failed (${res.status})`);
+        err.status = res.status;
+        throw err;
+      }
+      const json = await res.json().catch(() => null);
+      return Boolean(json?.user);
+    },
+    staleTime: 2 * 60 * 1000,
+    retry: (failureCount, err) => {
+      if (err?.status === 401 || err?.status === 403) return false;
+      return failureCount < 1;
+    },
+  });
 
-    return () => {
-      abortController.abort();
-    };
-  }, []);
-
-  return isValid;
+  if (isLoading) return null;
+  return Boolean(data);
 }
 
 export default useSession;

@@ -1,32 +1,14 @@
 @import "tailwindcss";
 
 html {
-  scrollbar-color: rgba(255, 0, 0, 0) rgba(255, 255, 0, 0);
+  scrollbar-color: rgba(156, 163, 175, 0.4) transparent;
   scrollbar-width: thin;
-}
-
-body {
-  scrollbar-color: #9ca3af00 #f3f4f600;
-  scrollbar-width: thin;
-}
-
-.scrollbar-left {
-  direction: rtl;
-  overflow: auto;
-}
-
-.scrollbar-left {
-  direction: rtl;
-  overflow: auto;
-}
-
-.scrollbar-left>* {
-  direction: ltr;
-  text-align: left;
 }
 
 body {
   background-color: rgb(229 231 235);
+  scrollbar-color: rgba(156, 163, 175, 0.4) transparent;
+  scrollbar-width: thin;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -35,14 +17,18 @@ body {
   }
 }
 
+.scrollbar-left {
+  direction: rtl;
+  overflow: auto;
+}
 
-body {
-  scrollbar-color: rgba(255, 0, 0, 0) #1c3c7d06;
-  scrollbar-width: thin;
+.scrollbar-left > * {
+  direction: ltr;
+  text-align: left;
 }
 
 .activity-container {
-  scrollbar-color: rgba(255, 0, 0, 0) #1c3c7d06;
+  scrollbar-color: rgba(156, 163, 175, 0.35) rgba(28, 60, 125, 0.04);
   scrollbar-width: thin;
 }
 
@@ -55,6 +41,7 @@ body {
   border-radius: 30px;
   padding: 0px 20px;
 }
+
 .loading-wave span {
   display: inline-block;
   animation: wave 1s infinite;
@@ -70,6 +57,7 @@ body {
 .loading-wave span:nth-child(8) { animation-delay: 0.7s; }
 .loading-wave span:nth-child(9) { animation-delay: 0.8s; }
 .loading-wave span:nth-child(10) { animation-delay: 0.9s; }
+
 @keyframes wave {
   0%, 100% { transform: translateY(0); }
   20% { transform: translateY(-8px); }
@@ -86,4 +74,4 @@ body {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
-}
+}

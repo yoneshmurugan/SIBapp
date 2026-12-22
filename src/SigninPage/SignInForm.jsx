@@ -8,6 +8,8 @@ import { Loader2, Mail, Phone } from "lucide-react";
 import { getAuth, signInWithEmailAndPassword } from "firebase/auth";
 import { app } from "../firebase";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { clearClientAuthState } from "../utils/authCleanup";
 
 export default function SignInForm() {
   const [loginMode, setLoginMode] = useState("phone");
@@ -18,6 +20,7 @@ export default function SignInForm() {
 
   const auth = getAuth(app);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const handleModeSwitch = (nextMode) => {
     if (nextMode === loginMode) return;
@@ -114,7 +117,7 @@ export default function SignInForm() {
       if (!res.ok) {
         throw new Error(data.error || "Login failed");
       }
-      console.log("Login successful", data);
+      clearClientAuthState(queryClient);
       if (user_id && data.isadmin === true) {
         navigate("/admin");
       } else {

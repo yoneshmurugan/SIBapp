@@ -12,8 +12,11 @@ function FullActivity( {data = [], onAction} ) {
 
   const visibleData = data.slice(0, visibleCount);
 
-  const ActivityComponents = visibleData.map((activity , index) => {
-    return (<Activity content={activity} key={index} onAction={onAction}/>)
+  const ActivityComponents = visibleData.map((activity, index) => {
+    const key = activity.fullDetails?._id
+      ? `${activity.type}-${activity.fullDetails._id}`
+      : `${activity.type}-${activity.sortTs || 0}-${index}`;
+    return <Activity content={activity} key={key} onAction={onAction} />;
   });
 
   return (

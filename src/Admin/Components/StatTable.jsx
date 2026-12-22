@@ -8,7 +8,10 @@ import {
 
 const formatIndianNumber = (num, isCurrency = false) => {
     if (!num && num !== 0) return "0";
-    const cleanNum = Number(String(num).replace(/,/g, '').replace(/[^0-9.]/g, ''));
+    const parsed = Number(String(num).replace(/,/g, '').replace(/[^0-9.-]/g, ''));
+    if (!Number.isFinite(parsed)) return "0";
+    const sign = parsed < 0 ? "-" : "";
+    const cleanNum = Math.abs(parsed);
     let formattedValue = "";
     let suffix = "";
     if (cleanNum >= 10000000) {
@@ -25,7 +28,7 @@ const formatIndianNumber = (num, isCurrency = false) => {
     }
     formattedValue = String(formattedValue).replace(/\.00$/, '').replace(/\.0$/, '');
     const prefix = isCurrency ? "₹ " : "";
-    return `${prefix}${formattedValue}${suffix}`;
+    return `${sign}${prefix}${formattedValue}${suffix}`;
 };
 
 const TIME_RANGE_MAP = {
@@ -51,7 +54,10 @@ const StatTable = () => {
                 credentials: "include"
             }
         )
-            .then(res => res.json())
+            .then(res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            })
             .then(data => {
                 // Merge data by chapter _id
                 const chapters = data.chapters || [];
@@ -128,7 +134,7 @@ const StatTable = () => {
                             placeholder="Search Chapter or Region..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full sm:w-64 pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-100 border border-gray-200 dark:border-gray-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
+                            className="w-full sm:w-64 pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 border border-gray-200 dark:border-gray-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
                         />
                     </div>
                     {/* Table Dropdown */}

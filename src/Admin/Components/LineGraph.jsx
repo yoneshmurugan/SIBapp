@@ -24,12 +24,12 @@ const LineGraph = () => {
             method: "GET",
             credentials: "include"
           });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
-        // Map API data to recharts format
-        const chartData = (json.last12MonthsReport || []).map(item => ({
+        const chartData = (json?.last12MonthsReport || []).map((item) => ({
           name: item.month?.split(' ')[0]?.slice(0, 3) || '',
           referrals: item.referralCount || 0,
-          tyb: item.tyftbCount || 0
+          tyb: item.tyftbCount || 0,
         }));
         setData(chartData);
       } catch (e) {
@@ -58,7 +58,7 @@ const LineGraph = () => {
                 {entry.name}:
               </span>
               <span className="font-medium text-gray-900 dark:text-white">
-                {entry.name === 'tyb' ? `$${entry.value.toLocaleString()}` : entry.value.toLocaleString()}
+                {Number(entry.value || 0).toLocaleString('en-IN')}
               </span>
             </div>
           ))}

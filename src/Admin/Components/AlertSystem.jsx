@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import useFetch from '../../hooks/useFetch';
 import {
   Bell,
   Send,
@@ -14,8 +15,6 @@ import {
 } from 'lucide-react';
 
 const AlertSystem = () => {
-  const [regions, setRegions] = useState([]);
-  const [allChapters, setAllChapters] = useState([]);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isChapterDropdownOpen, setIsChapterDropdownOpen] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -45,37 +44,17 @@ const AlertSystem = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isChapterDropdownOpen]);
 
-  // Fetch regions and chapters
-  useEffect(() => {
-    let ignore = false;
-    const fetchRegions = async () => {
-      try {
-        const res = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/admin/region/getallregions`, {
-          method: "GET",
-          credentials: "include"
-        });
-        const data = await res.json();
-        if (!ignore) setRegions(Array.isArray(data) ? data : []);
-      } catch {
-        if (!ignore) setRegions([]);
-      }
-    };
-    const fetchChapters = async () => {
-      try {
-        const res = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/chapter/main/getallchapters`, {
-          method: "GET",
-          credentials: "include"
-        });
-        const data = await res.json();
-        if (!ignore) setAllChapters(Array.isArray(data) ? data : []);
-      } catch {
-        if (!ignore) setAllChapters([]);
-      }
-    };
-    fetchRegions();
-    fetchChapters();
-    return () => { ignore = true; };
-  }, []);
+  // Share cached regions and chapters with AdminRegion via React Query
+  const { data: regionsData } = useFetch(
+    `${import.meta.env.VITE_BACKEND_SERVER}/admin/region/getallregions`,
+    { method: 'GET', credentials: 'include' }
+  );
+  const { data: chaptersData } = useFetch(
+    `${import.meta.env.VITE_BACKEND_SERVER}/chapter/main/getallchapters`,
+    { method: 'GET', credentials: 'include' }
+  );
+  const regions = Array.isArray(regionsData) ? regionsData : [];
+  const allChapters = Array.isArray(chaptersData) ? chaptersData : [];
 
   // Filter chapters based on selected region
   const availableChapters = formData.region
@@ -182,8 +161,8 @@ const AlertSystem = () => {
           })
         }
       );
-      const data = await res.json();
-      if (res.status === 201) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
         setSendResult({ success: true, message: data.message, count: data.count, receivers: data.receivers });
         setFormData({
           region: '',

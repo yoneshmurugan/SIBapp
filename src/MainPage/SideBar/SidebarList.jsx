@@ -1,14 +1,45 @@
-import * as Icons from "lucide-react";
-import { NavLink } from 'react-router-dom';
+import {
+  Award,
+  Building2,
+  Calendar,
+  ChartLine,
+  Code,
+  FileText,
+  Gift,
+  House,
+  MessageSquareDot,
+  Settings,
+  TrendingUp,
+  User,
+  Users,
+} from "lucide-react";
+import { NavLink } from "react-router-dom";
+
+const ICON_MAP = {
+  House,
+  TrendingUp,
+  Users,
+  Calendar,
+  Building2,
+  FileText,
+  MessageSquareDot,
+  Gift,
+  Award,
+  ChartLine,
+  User,
+  Settings,
+  Code,
+};
 
 function SidebarList({
-  onClick, 
+  onClick,
   name,
   icon,
-  path = '/',
-  highlight = false
+  path = "/",
+  highlight = false,
 }) {
-  const Icon = Icons[(icon || "").charAt(0).toUpperCase() + (icon || "").slice(1)] || Icons.Code;
+  const key = (icon || "").charAt(0).toUpperCase() + (icon || "").slice(1);
+  const Icon = ICON_MAP[key] || Code;
 
   return (
     <li className={highlight ? "mt-1 mb-1" : ""}>
@@ -18,10 +49,10 @@ function SidebarList({
         onClick={onClick}
         className={({ isActive }) => `
           flex w-full items-center gap-2 px-3 py-2 text-sm rounded-2xl transition-all duration-300
-          ${highlight 
-            ? "bg-gradient-to-r from-amber-100 to-orange-100 dark:from-amber-500/20 dark:to-orange-500/20 text-amber-900 dark:text-amber-400 font-bold border border-amber-300/50 dark:border-amber-500/30 shadow-[0_0_15px_rgba(245,158,11,0.15)] hover:scale-[1.02]" 
-            : isActive 
-              ? "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white" 
+          ${highlight
+            ? "bg-gradient-to-r from-amber-100 to-orange-100 dark:from-amber-500/20 dark:to-orange-500/20 text-amber-900 dark:text-amber-400 font-bold border border-amber-300/50 dark:border-amber-500/30 shadow-[0_0_15px_rgba(245,158,11,0.15)] hover:scale-[1.02]"
+            : isActive
+              ? "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white"
               : "text-gray-700 dark:text-gray-200 hover:bg-amber-100 dark:hover:bg-amber-500/20"
           }
         `}

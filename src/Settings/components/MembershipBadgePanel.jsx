@@ -21,6 +21,9 @@ export default function MembershipBadgePanel() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+
     // 1. Try reading cached profile data immediately
     try {
       const cached = localStorage.getItem("header_user_profile");
@@ -28,26 +31,40 @@ export default function MembershipBadgePanel() {
         setProfile(JSON.parse(cached));
         setLoading(false);
       }
-    } catch (e) {
-      console.warn("Failed to read cached profile", e);
+    } catch {
+      // Ignore corrupt or inaccessible cache
     }
 
     // 2. Fetch fresh profile data from backend
     fetch(`${import.meta.env.VITE_BACKEND_SERVER}/profile/getprofile`, {
       method: "GET",
       credentials: "include",
+      signal: controller.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data && !data.error) {
+        if (active && data && !data.error) {
           setProfile(data);
           try {
             localStorage.setItem("header_user_profile", JSON.stringify(data));
-          } catch (e) {}
+          } catch {
+            // Ignore quota / storage errors
+          }
         }
       })
-      .catch((err) => console.warn("Failed to fetch profile:", err))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (err?.name !== "AbortError") {
+          console.warn("Failed to fetch profile:", err);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, []);
 
   const handleCopyId = (idno) => {

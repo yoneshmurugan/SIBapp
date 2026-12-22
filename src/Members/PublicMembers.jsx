@@ -42,30 +42,37 @@ function PublicMembers() {
   const { data: chapternamesRaw } = useFetch(`${import.meta.env.VITE_BACKEND_SERVER}/public/getallchapternames`);
   const { data: regionnamesRaw } = useFetch(`${import.meta.env.VITE_BACKEND_SERVER}/public/getallregions`);
 
-  const verticalnames = verticalnamesRaw || [];
-  const chapternames = chapternamesRaw || [];
-  const regionnames = regionnamesRaw || [];
+  const verticalnames = Array.isArray(verticalnamesRaw) ? verticalnamesRaw : [];
+  const chapternames = Array.isArray(chapternamesRaw) ? chapternamesRaw : [];
+  const regionnames = Array.isArray(regionnamesRaw) ? regionnamesRaw : [];
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal) => {
     setLoading(true);
+    setError(null);
     try {
+      const baseUrl = import.meta.env.VITE_BACKEND_SERVER;
+      if (!baseUrl) throw new Error("Backend URL is not configured");
       const query = getQueryString(filters);
       const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_SERVER}/public/getallprofiles${query}`,
-        { method: "GET", credentials: "include" }
+        `${baseUrl}/public/getallprofiles${query}`,
+        { method: "GET", signal }
       );
       if (!response.ok) throw new Error("Failed to load directory");
       const result = await response.json();
-      setData(result);
+      setData(Array.isArray(result) ? result : []);
     } catch (err) {
-      setError(err.message);
+      if (err.name === "AbortError") return;
+      setError(err.message || "Failed to load directory");
+      setData([]);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [filters.region, filters.chapter, filters.vertical, filters.search]);
 
   useEffect(() => {
-    fetchData();
+    const controller = new AbortController();
+    fetchData(controller.signal);
+    return () => controller.abort();
   }, [fetchData]);
 
   // PERFORMANCE: Use useMemo for filtering and sorting
@@ -133,19 +140,23 @@ function PublicMembers() {
         <Hero />
         
         <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-10 pb-20">
-          <Main 
-            data={filteredData}
-            totalCount={data.length}
-            loading={loading}
-            error={error}
-            region={region} setRegion={setRegion} regions={["All Regions", ...regionnames]}
-            chapter={chapter} setChapter={setChapter} chapters={["All Chapters", ...chapternames]}
-            vertical={vertical} setVertical={setVertical} verticals={["All Verticals", ...verticalnames]}
-            sort={sort} setSort={setSort}
-            search={search} setSearch={setSearch}
-            onChange={handleFilterChange}
-            onClear={handleClear}
-          />
+          {error ? (
+            <ErrorComponent message={error} onRetry={() => fetchData()} />
+          ) : (
+            <Main 
+              data={filteredData}
+              totalCount={data.length}
+              loading={loading}
+              error={error}
+              region={region} setRegion={setRegion} regions={["All Regions", ...regionnames]}
+              chapter={chapter} setChapter={setChapter} chapters={["All Chapters", ...chapternames]}
+              vertical={vertical} setVertical={setVertical} verticals={["All Verticals", ...verticalnames]}
+              sort={sort} setSort={setSort}
+              search={search} setSearch={setSearch}
+              onChange={handleFilterChange}
+              onClear={handleClear}
+            />
+          )}
         </div>
       </main>
       

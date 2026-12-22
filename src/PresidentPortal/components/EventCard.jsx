@@ -1,4 +1,5 @@
 import React from "react"
+import { Users, Calendar, Clock, MapPin } from "lucide-react"
 
 const EventCard = ({
   id = "" ,
@@ -90,8 +91,9 @@ const EventCard = ({
           {effectiveStatus}
         </span>
         {attendees && (
-          <span className="text-xs text-gray-600 dark:text-gray-400">
-            👥 {attendees}
+          <span className="inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-400">
+            <Users size={13} aria-hidden="true" />
+            {attendees}
           </span>
         )}
       </div>
@@ -102,18 +104,18 @@ const EventCard = ({
 
       <div className="flex flex-col gap-1 text-xs sm:text-sm">
         <div className="flex items-center gap-2 text-gray-700 dark:text-gray-300">
-          <span>📅</span>
+          <Calendar size={14} aria-hidden="true" />
           <span>{formatDate(date)}</span>
         </div>
         <div className="flex items-center gap-2 text-gray-700 dark:text-gray-300">
-          <span>🕐</span>
+          <Clock size={14} aria-hidden="true" />
           <span>{time}</span>
         </div>
       </div>
 
       {location && (
         <div className="flex items-center gap-2 text-xs sm:text-sm text-gray-700 dark:text-gray-300">
-          <span>📍</span>
+          <MapPin size={14} aria-hidden="true" />
           <span className="truncate">{location}</span>
         </div>
       )}

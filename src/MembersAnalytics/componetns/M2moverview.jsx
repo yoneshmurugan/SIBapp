@@ -1,6 +1,7 @@
-import { Delete } from 'lucide-react';
-import { useState, useEffect, useMemo } from 'react';
+import { Delete, RefreshCw, Settings2 } from 'lucide-react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { HiX } from 'react-icons/hi';
+import { downloadCsvFile } from '../../utils/csv';
 
 const TABLE_COLUMNS = [
   { key: 'member1', label: 'MEMBER 1', sortable: true, width: 'min-w-[120px]' },
@@ -17,21 +18,35 @@ const ITEMS_PER_PAGE_OPTIONS = [5, 10, 25, 50];
 function formatDate(dateString) {
   if (!dateString) return '';
   const date = new Date(dateString);
-  return date.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: '2-digit' });
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+  });
 }
 
 function formatDateTime(dateString) {
   if (!dateString) return '';
   const date = new Date(dateString);
-  return date.toLocaleString('en-IN');
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
 }
 
-function getSortValue(value, key) {
-  if (key === 'meeting_date') return new Date(value).getTime() || 0;
-  if (key === 'createdAt') return new Date(value).getTime() || 0;
+function getSortValue(row, key) {
+  if (key === 'meeting_date') return row.meetingDateTs || 0;
+  if (key === 'createdAt') return new Date(row.createdAt).getTime() || 0;
+  const value = key === 'member1'
+    ? row.member1Name
+    : key === 'member2'
+    ? row.member2Name
+    : key === 'created_by_user'
+    ? row.createdByName
+    : row[key];
   if (typeof value === 'object' && value?.username) return value.username.toLowerCase();
   if (typeof value === 'string') return value.toLowerCase();
-  return value;
+  return value ?? '';
 }
 
 function One2OneMeetingsTable() {
@@ -49,34 +64,57 @@ function One2OneMeetingsTable() {
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [toDelete, setToDelete] = useState(null);
+  const fetchControllerRef = useRef(null);
+
+  const fetchData = useCallback(async (showRefreshedToast = false) => {
+    if (fetchControllerRef.current) fetchControllerRef.current.abort();
+    const controller = new AbortController();
+    fetchControllerRef.current = controller;
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/slips/one2one/getone2ones`, {
+        credentials: 'include',
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error('Could not load meetings');
+      const raw = await response.json();
+      const rows = Array.isArray(raw) ? raw : [];
+      if (!controller.signal.aborted) {
+        setData(
+          rows.map(row => {
+            const ts = new Date(row.meeting_date).getTime();
+            return {
+              ...row,
+              member1Name: row.member1?.username || '',
+              member2Name: row.member2?.username || '',
+              createdByName: row.created_by_user?.username || '',
+              meetingDateTs: Number.isFinite(ts) ? ts : 0,
+              meetingDateFormatted: formatDate(row.meeting_date),
+            };
+          })
+        );
+        if (showRefreshedToast) {
+          setSuccess('Refreshed');
+          setTimeout(() => setSuccess(null), 1200);
+        }
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      if (!controller.signal.aborted) {
+        setError(err.message || 'Unexpected error');
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    async function fetchData() {
-      setLoading(true);
-      setError(null);
-      try {
-        const response = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/slips/one2one/getone2ones`, {
-          credentials: 'include',
-        });
-        if (!response.ok) throw new Error('Could not load meetings');
-        let rows = await response.json();
-        setData(
-          rows.map(row => ({
-            ...row,
-            member1Name: row.member1?.username || '',
-            member2Name: row.member2?.username || '',
-            createdByName: row.created_by_user?.username || '',
-            meetingDateFormatted: formatDate(row.meeting_date),
-          }))
-        );
-      } catch (err) {
-        setError(err.message || 'Unexpected error');
-      } finally {
-        setLoading(false);
-      }
-    }
     fetchData();
-  }, []);
+    return () => {
+      if (fetchControllerRef.current) fetchControllerRef.current.abort();
+    };
+  }, [fetchData]);
 
   const filteredAndSortedData = useMemo(() => {
     let result = data.filter(row =>
@@ -87,9 +125,9 @@ function One2OneMeetingsTable() {
         return value && value.toString().toLowerCase().includes(searchTerm.toLowerCase());
       })
     );
-    result = result.sort((a, b) => {
-      const aValue = getSortValue(colValue(a, sortConfig.key), sortConfig.key);
-      const bValue = getSortValue(colValue(b, sortConfig.key), sortConfig.key);
+    result = [...result].sort((a, b) => {
+      const aValue = getSortValue(a, sortConfig.key);
+      const bValue = getSortValue(b, sortConfig.key);
       if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
       if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
       return 0;
@@ -127,29 +165,16 @@ function One2OneMeetingsTable() {
   function handleExport() {
     setLoading(true);
     try {
-      const header = TABLE_COLUMNS.filter(col => visibleColumns[col.key] && col.key !== 'action')
-        .map(col => col.label)
-        .join(',');
+      const cols = TABLE_COLUMNS.filter(col => visibleColumns[col.key] && col.key !== 'action');
+      const headers = cols.map(col => col.label);
       const rows = filteredAndSortedData.map(row =>
-        TABLE_COLUMNS.filter(col => visibleColumns[col.key] && col.key !== 'action')
-          .map(col => {
-            let value = colValue(row, col.key);
-            if (typeof value === 'object') value = value?.username || '';
-            if (typeof value === 'string' && value.includes(',')) value = `"${value}"`;
-            return value;
-          })
-          .join(',')
+        cols.map(col => {
+          const value = colValue(row, col.key);
+          if (value && typeof value === 'object') return value.username || '';
+          return value ?? '';
+        })
       );
-      const csv = [header, ...rows].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(blob);
-      link.setAttribute('href', url);
-      link.setAttribute('download', `one2one_meetings_${new Date().toISOString().split('T')[0]}.csv`);
-      link.style.visibility = 'hidden';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      downloadCsvFile('one2one_meetings', headers, rows);
       setSuccess('Exported!');
       setTimeout(() => setSuccess(null), 1500);
     } finally {
@@ -163,12 +188,7 @@ function One2OneMeetingsTable() {
   }
 
   function handleRefresh() {
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setSuccess('Refreshed');
-      setTimeout(() => setSuccess(null), 1200);
-    }, 800);
+    fetchData(true);
   }
 
   async function openModal(record) {
@@ -268,9 +288,10 @@ function One2OneMeetingsTable() {
                 <button
                   onClick={handleRefresh}
                   disabled={loading}
-                  className="px-6 py-2  max-h-10 rounded-lg font-semibold text-sm bg-gray-600 hover:bg-gray-700 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="inline-flex items-center gap-1.5 px-6 py-2 max-h-10 rounded-lg font-semibold text-sm bg-gray-600 hover:bg-gray-700 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
-                  {loading ? '⟳ Refreshing' : '⟳ Refresh'}
+                  <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                  {loading ? 'Refreshing' : 'Refresh'}
                 </button>
               </div>
             </div>
@@ -280,8 +301,8 @@ function One2OneMeetingsTable() {
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
           <div className="bg-gray-100 dark:bg-gray-900 px-4 py-3 border-b border-gray-300 dark:border-gray-600">
             <details className="cursor-pointer">
-              <summary className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase hover:text-gray-900 dark:hover:text-gray-100 select-none">
-                ⚙️ Column Visibility
+              <summary className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase hover:text-gray-900 dark:hover:text-gray-100 select-none">
+                <Settings2 size={14} /> Column Visibility
               </summary>
               <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {TABLE_COLUMNS.filter(col => col.key !== 'action').map(col => (

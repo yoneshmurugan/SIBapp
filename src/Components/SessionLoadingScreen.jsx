@@ -19,15 +19,19 @@ export default function SessionLoadingScreen({
   const [fade, setFade] = useState(true);
 
   useEffect(() => {
+    let swapTimer = null;
     const interval = setInterval(() => {
       setFade(false);
-      setTimeout(() => {
+      swapTimer = setTimeout(() => {
         setPhraseIndex((prev) => (prev + 1) % INSPIRATIONAL_PHRASES.length);
         setFade(true);
       }, 350);
     }, 2800);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      if (swapTimer) clearTimeout(swapTimer);
+    };
   }, []);
 
   const displaySubtitle = subtitle || INSPIRATIONAL_PHRASES[phraseIndex];

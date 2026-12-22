@@ -2,7 +2,7 @@ import Header from "../MainPage/Header";
 import FullActivity from "./FullActivity";
 import Hero from "./Hero";
 import Stats from "./Stats";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getDate } from '../utils/getDate.mjs';
 import Loader from '../Members/Components/Loader';
@@ -42,19 +42,45 @@ function MyActivity() {
   const [fullactivitydata, setFullactivitydata] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const handleRefresh = useCallback(() => {
+    setRefreshTick(t => t + 1);
+  }, []);
+
+  const formatIstDate = (rawDate) => {
+    if (!rawDate) return { label: 'N/A', ts: 0 };
+    const d = new Date(rawDate);
+    const ts = d.getTime();
+    if (!Number.isFinite(ts)) return { label: 'N/A', ts: 0 };
+    return {
+      label: d.toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      }),
+      ts,
+    };
+  };
 
   const formatActivityData = (apiData) => {
+    if (!apiData || typeof apiData !== 'object') return [];
     const formatted = [];
 
     if (apiData.tyftb && Array.isArray(apiData.tyftb)) {
       apiData.tyftb.forEach(item => {
+        const dt = formatIstDate(item.created_at);
+        const amount = parseFloat(item.business_amount?.$numberDecimal ?? item.business_amount ?? 0);
+        const amountStr = Number.isFinite(amount) ? amount : 0;
         formatted.push({
-          date: item.created_at ? new Date(item.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A',
+          date: dt.label,
+          sortTs: dt.ts,
           type: 'TYB',
           direction: item.direction?.charAt(0).toUpperCase() + item.direction?.slice(1) || 'Unknown',
           directionRaw: item.direction,
           name: item.direction === 'given' ? (item.receiver?.name || 'Unknown') : (item.payer?.name || 'Unknown'),
-          detail: item.business_description || `${item.business_type} - ₹${item.business_amount}`,
+          detail: item.business_description || `${item.business_type} - ₹${amountStr}`,
           status: item.status === true ? 'Approved' : 'Pending',
           fullDetails: item
         });
@@ -63,8 +89,10 @@ function MyActivity() {
 
     if (apiData.referral && Array.isArray(apiData.referral)) {
       apiData.referral.forEach(item => {
+        const dt = formatIstDate(item.created_at);
         formatted.push({
-          date: item.created_at ? new Date(item.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A',
+          date: dt.label,
+          sortTs: dt.ts,
           type: 'REFERRAL',
           direction: item.direction?.charAt(0).toUpperCase() + item.direction?.slice(1) || 'Unknown',
           directionRaw: item.direction,
@@ -78,8 +106,10 @@ function MyActivity() {
 
     if (apiData.m2m && Array.isArray(apiData.m2m)) {
       apiData.m2m.forEach(item => {
+        const dt = formatIstDate(item.createdAt);
         formatted.push({
-          date: item.createdAt ? new Date(item.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'N/A',
+          date: dt.label,
+          sortTs: dt.ts,
           type: 'M2M',
           direction: item.direction?.charAt(0).toUpperCase() + item.direction?.slice(1) || 'Unknown',
           directionRaw: item.direction,
@@ -91,55 +121,51 @@ function MyActivity() {
       });
     }
 
-    formatted.sort((a, b) => new Date(b.date) - new Date(a.date));
+    formatted.sort((a, b) => b.sortTs - a.sortTs);
     return formatted;
   };
 
-  // Fetch summary stats
+  // Fetch summary stats and full detail records together
   useEffect(() => {
-    async function fetchData() {
+    const controller = new AbortController();
+    async function fetchAll() {
       setLoading(true);
       setError(null);
       try {
-        const params = new URLSearchParams({ filter: value, startDate, endDate });
-        const response = await fetch(
-          `${import.meta.env.VITE_BACKEND_SERVER}/activity/getactivity?${params}`,
-          { method: "GET", credentials: "include" }
-        );
-        if (!response.ok) throw new Error(`Error: ${response.status}`);
-        setStatdata(await response.json());
+        const statParams = new URLSearchParams({ filter: value, startDate, endDate });
+        const detailParams = new URLSearchParams({ type: value, startDate, endDate });
+        const [statRes, detailRes] = await Promise.all([
+          fetch(`${import.meta.env.VITE_BACKEND_SERVER}/activity/getactivity?${statParams}`, {
+            method: "GET",
+            credentials: "include",
+            signal: controller.signal,
+          }),
+          fetch(`${import.meta.env.VITE_BACKEND_SERVER}/activity/getactivity-details?${detailParams}`, {
+            method: "GET",
+            credentials: "include",
+            signal: controller.signal,
+          }),
+        ]);
+        if (!statRes.ok) throw new Error(`Error: ${statRes.status}`);
+        if (!detailRes.ok) throw new Error(`Error: ${detailRes.status}`);
+        const [statsJson, detailsJson] = await Promise.all([statRes.json(), detailRes.json()]);
+        if (!controller.signal.aborted) {
+          setStatdata(statsJson && typeof statsJson === 'object' ? statsJson : {});
+          setFullactivitydata(formatActivityData(detailsJson?.data));
+        }
       } catch (err) {
-        setError(err.message);
+        if (err.name === 'AbortError') return;
+        if (!controller.signal.aborted) {
+          setError(err.message || "Failed to load activity");
+          setFullactivitydata([]);
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
-    fetchData();
-  }, [value, startDate, endDate]);
-
-  // Fetch full detail records
-  useEffect(() => {
-    async function fetchFullActivityData() {
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({ type: value, startDate, endDate });
-        const response = await fetch(
-          `${import.meta.env.VITE_BACKEND_SERVER}/activity/getactivity-details?${params}`,
-          { method: "GET", credentials: "include" }
-        );
-        if (!response.ok) throw new Error(`Error: ${response.status}`);
-        const apiData = await response.json();
-        setFullactivitydata(formatActivityData(apiData.data));
-      } catch (err) {
-        setError(err.message);
-        setFullactivitydata([]);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchFullActivityData();
-  }, [value, startDate, endDate]);
+    fetchAll();
+    return () => controller.abort();
+  }, [value, startDate, endDate, refreshTick]);
 
   // Client-side filter by direction + status
   const filteredData = useMemo(() => {
@@ -224,7 +250,7 @@ function MyActivity() {
           {/* Right Column: Full activity list (filtered) */}
           <div className="lg:col-span-8 flex flex-col">
             <section className="w-full h-[calc(100vh-140px)]">
-              {loading ? <Loader text="Loading Records..." /> : error ? <Error /> : <FullActivity data={filteredData} />}
+              {loading ? <Loader text="Loading Records..." /> : error ? <Error message={error} onRetry={handleRefresh} /> : <FullActivity data={filteredData} onAction={handleRefresh} />}
             </section>
           </div>
           

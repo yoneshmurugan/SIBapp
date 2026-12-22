@@ -42,9 +42,9 @@ function MeetingsFilter({
       aria-label="Directory filters"
     >
       <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
-        <Filter name="Date Range" state={state.daterange} update={update} content={daterange} />
-        <Filter name="Meeting Type" state={state.meetingtype} update={update} content={meetingtype} />
-        <Filter name="Status" state={state.status} update={update} content={status} />
+        <Filter name="Date Range" state={state.daterange} update={v => update({ daterange: v })} content={daterange} />
+        <Filter name="Meeting Type" state={state.meetingtype} update={v => update({ meetingtype: v })} content={meetingtype} />
+        <Filter name="Status" state={state.status} update={v => update({ status: v })} content={status} />
         <div className="flex items-end">
           <FilterButton
             content="Clear Filter"

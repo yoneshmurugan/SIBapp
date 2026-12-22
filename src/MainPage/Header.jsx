@@ -6,7 +6,7 @@ import NotificationPanel from '../NotificationPanel/Notification';
 import Loader from '../Members/Components/Loader';
 import ErrorComponent from '../Components/ErrorComponent';
 import CircularLoading from '../Components/CircularLoading';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import Zoom from 'react-medium-image-zoom';
 import 'react-medium-image-zoom/dist/styles.css';
 import { NavLink } from 'react-router-dom';
@@ -20,31 +20,55 @@ const getInitials = (name) =>
     .join('')
     .toUpperCase();
 
-// --- Custom Hook for Stale-While-Revalidate Strategy ---
+const HEADER_CACHE_TTL_MS = 5 * 60 * 1000;
+
+const readHeaderCache = (storageKey) => {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && 'data' in parsed && 'ts' in parsed) {
+      return parsed;
+    }
+    return { data: parsed, ts: 0 };
+  } catch {
+    return null;
+  }
+};
+
+const writeHeaderCache = (storageKey, data) => {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({ data, ts: Date.now() }));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+};
+
+// --- Custom Hook for Stale-While-Revalidate Strategy with 5-min TTL ---
 const usePersistentFetch = (url, storageKey) => {
   const [state, setState] = useState(() => {
-    // 1. Initial Load: Try to get data from local storage immediately
-    try {
-      const cached = localStorage.getItem(storageKey);
-      if (cached) {
-        return { data: JSON.parse(cached), loading: false, error: null };
-      }
-    } catch (e) {
-      console.warn('Error reading from localStorage', e);
+    const cached = readHeaderCache(storageKey);
+    if (cached?.data) {
+      return { data: cached.data, loading: false, error: null };
     }
-    // If no cache, start in loading state
     return { data: null, loading: true, error: null };
   });
 
   useEffect(() => {
-    let isMounted = true;
+    if (!url) return undefined;
+    const cached = readHeaderCache(storageKey);
+    if (cached?.data && cached.ts && Date.now() - cached.ts < HEADER_CACHE_TTL_MS) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
 
     const fetchData = async () => {
       try {
-        // We always fetch in the background to ensure data is fresh
         const response = await fetch(url, {
           method: "GET",
           credentials: "include",
+          signal: controller.signal,
         });
 
         if (!response.ok) {
@@ -53,27 +77,23 @@ const usePersistentFetch = (url, storageKey) => {
 
         const result = await response.json();
 
-        if (isMounted) {
-          // Only update state if data actually changed to prevent re-renders
-          // or if we were previously loading/erroring
+        if (!controller.signal.aborted) {
+          writeHeaderCache(storageKey, result);
           setState(prev => {
             const isDataDifferent = JSON.stringify(prev.data) !== JSON.stringify(result);
             if (isDataDifferent || prev.loading || prev.error) {
-               // Update Cache
-               localStorage.setItem(storageKey, JSON.stringify(result));
-               return { data: result, loading: false, error: null };
+              return { data: result, loading: false, error: null };
             }
             return prev;
           });
         }
       } catch (err) {
-        if (isMounted) {
+        if (err.name === 'AbortError') return;
+        if (!controller.signal.aborted) {
           setState(prev => ({
             ...prev,
-            // If we have cached data, don't show an error, just keep showing cached data
-            // Only show error if we have NO data at all
-            error: prev.data ? null : err, 
-            loading: false
+            error: prev.data ? null : err,
+            loading: false,
           }));
         }
       }
@@ -82,7 +102,7 @@ const usePersistentFetch = (url, storageKey) => {
     fetchData();
 
     return () => {
-      isMounted = false;
+      controller.abort();
     };
   }, [url, storageKey]);
 

@@ -2,10 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import SidebarList from "../SideBar/SidebarList";
 import { LogOut } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import classNames from "../../utils/classname";
 
+const CLEAR_ON_LOGOUT_KEYS = [
+  "header_auth_user",
+  "header_user_profile",
+  "header_chapter_overview",
+  "fcmToken",
+  "user_biometric_data",
+];
+
 export function HeaderAvatar({
-  src = "../../../public/assets/19.jpg",
+  src = "",
   alt = "User avatar",
   initials = "UA",
   status = "online",
@@ -16,9 +25,11 @@ export function HeaderAvatar({
 }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const btnRef = useRef(null);
   const menuRef = useRef(null);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const logoutUrl = `${import.meta.env.VITE_BACKEND_SERVER}/auth/sessionLogout`;
   const logoutOptions = {
@@ -28,20 +39,26 @@ export function HeaderAvatar({
   };
 
   async function onLogout() {
+    setLogoutError("");
     try {
       setLoading(true);
       const response = await fetch(logoutUrl, logoutOptions);
-      const data = await response.json();
-
-      if (data.message === "Logged out") {
-        navigate("/");
-      } else {
-        alert(`Logout failed: ${data.message || "Unknown error"}`);
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        setLogoutError(data?.message || `Logout failed (${response.status})`);
       }
-    } catch (error) {
-      alert(`Error occurred: ${error.message}`);
+    } catch {
+      setLogoutError("Network error while signing out");
     } finally {
+      try {
+        CLEAR_ON_LOGOUT_KEYS.forEach((key) => localStorage.removeItem(key));
+      } catch {
+        // Ignore storage access errors
+      }
+      queryClient.clear();
       setLoading(false);
+      setOpen(false);
+      navigate("/signin", { replace: true });
     }
   }
 
@@ -137,9 +154,13 @@ export function HeaderAvatar({
           </div>
 
           <ul className="py-1">
-            <SidebarList onclick={onProfile} name={"Profile"} icon={"User"} path="/profile" />
-            <SidebarList onclick={onSettings} name={"Settings"} icon={"Settings"} path="/settings" />
+            <SidebarList onClick={() => { setOpen(false); onProfile?.(); }} name={"Profile"} icon={"User"} path="/profile" />
+            <SidebarList onClick={() => { setOpen(false); onSettings?.(); }} name={"Settings"} icon={"Settings"} path="/settings" />
           </ul>
+
+          {logoutError && (
+            <p className="px-3 pb-1 text-xs text-rose-600">{logoutError}</p>
+          )}
 
           <div className="border-t border-neutral-100 dark:border-neutral-700">
             <button

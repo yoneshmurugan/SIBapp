@@ -25,14 +25,28 @@ function ChapterOverview() {
   const nextMeeting = useMemo(() => {
     if (!meetingsData || !Array.isArray(meetingsData) || meetingsData.length === 0)
       return "Not scheduled";
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const toIstDateKey = (date) =>
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(date);
+    const todayKey = toIstDateKey(new Date());
     const future = meetingsData
-      .filter(m => new Date(m.meeting_date) >= today)
-      .sort((a, b) => new Date(a.meeting_date) - new Date(b.meeting_date));
+      .map((m) => {
+        const d = new Date(m.meeting_date);
+        const ts = d.getTime();
+        return Number.isFinite(ts) ? { date: d, ts, key: toIstDateKey(d) } : null;
+      })
+      .filter((item) => item && item.key >= todayKey)
+      .sort((a, b) => a.ts - b.ts);
     if (!future.length) return "None upcoming";
-    return new Date(future[0].meeting_date).toLocaleDateString("en-GB", {
-      day: "numeric", month: "short", year: "numeric",
+    return future[0].date.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
     });
   }, [meetingsData]);
 

@@ -61,7 +61,7 @@ const Chip = ({
   onDelete,
   isvertical,
 }) => {
-  const [inputValue, setInputValue] = useState(children);
+  const inputValue = children ?? "";
   const [showDropdown, setShowDropdown] = useState(false);
   const wrapperRef = useRef(null);
 
@@ -70,7 +70,6 @@ const Chip = ({
   );
 
   const handleSelect = (val) => {
-    setInputValue(val);
     setShowDropdown(false);
     onChange && onChange(val);
   };
@@ -97,7 +96,6 @@ const Chip = ({
             value={inputValue}
             onFocus={() => setShowDropdown(true)}
             onChange={e => {
-              setInputValue(e.target.value);
               setShowDropdown(true);
               onChange && onChange(e.target.value);
             }}
@@ -132,7 +130,9 @@ const Chip = ({
       )}
       {editable && onDelete && (
         <button
+          type="button"
           onClick={onDelete}
+          aria-label="Remove item"
           className="ml-1 text-red-500 hover:text-red-700 font-bold"
         >
           ×

@@ -45,6 +45,7 @@ export default function FunctionalPage() {
 
   // Active modal state: null or { type, prefill, comments, chapterId, crossChapter }
   const [modalState, setModalState] = useState(null);
+  const [isSlipDirty, setIsSlipDirty] = useState(false);
 
   // Summary statistics
   const [stats, setStats] = useState({
@@ -112,7 +113,13 @@ export default function FunctionalPage() {
   // Handle closing modal & refresh metrics
   const handleCloseModal = () => {
     setModalState(null);
+    setIsSlipDirty(false);
     fetchStats();
+  };
+
+  const handleBackdropClose = () => {
+    if (isSlipDirty) return;
+    handleCloseModal();
   };
 
   // 4 Primary Action Cards Config
@@ -202,7 +209,7 @@ export default function FunctionalPage() {
               <button
                 type="button"
                 onClick={fetchStats}
-                className="p-2 sm:p-2.5 rounded-xl sm:rounded-2xl text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:white hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700 transition-colors"
+                className="p-2 sm:p-2.5 rounded-xl sm:rounded-2xl text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700 transition-colors"
                 title="Refresh metrics"
               >
                 <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${loadingStats ? "animate-spin" : ""}`} />
@@ -337,11 +344,11 @@ export default function FunctionalPage() {
       {/* Slip Modal Handlers */}
       {modalState?.type === "referral" && (
         <div className="fixed inset-0 z-[1000]" role="dialog" aria-modal="true">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleCloseModal} />
-          <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4">
-            <div className="w-full h-full max-w-[1600px] max-h-[100vh]">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleBackdropClose} />
+          <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4 pointer-events-none">
+            <div className="w-full h-full max-w-[1600px] max-h-[100vh] pointer-events-auto">
               <div className="relative w-full h-full rounded-2xl overflow-auto p-2 sm:p-5">
-                <ReferralSlip onClose={handleCloseModal} />
+                <ReferralSlip onClose={handleCloseModal} onDirtyChange={setIsSlipDirty} />
               </div>
             </div>
           </div>
@@ -350,12 +357,13 @@ export default function FunctionalPage() {
 
       {modalState?.type === "tyftb" && (
         <div className="fixed inset-0 z-[1000]" role="dialog" aria-modal="true">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleCloseModal} />
-          <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4">
-            <div className="w-full h-full max-w-[1600px] max-h-[100vh]">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleBackdropClose} />
+          <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4 pointer-events-none">
+            <div className="w-full h-full max-w-[1600px] max-h-[100vh] pointer-events-auto">
               <div className="relative w-full h-full rounded-2xl overflow-auto p-2 sm:p-5">
                 <TYFTBSlip
                   onClose={handleCloseModal}
+                  onDirtyChange={setIsSlipDirty}
                   prefillTo={modalState.prefill}
                   prefillComments={modalState.comments}
                   prefillChapterId={modalState.chapterId}
@@ -369,11 +377,11 @@ export default function FunctionalPage() {
 
       {modalState?.type === "m2m" && (
         <div className="fixed inset-0 z-[1000]" role="dialog" aria-modal="true">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleCloseModal} />
-          <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4">
-            <div className="w-full h-full max-w-[1600px] max-h-[100vh]">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleBackdropClose} />
+          <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4 pointer-events-none">
+            <div className="w-full h-full max-w-[1600px] max-h-[100vh] pointer-events-auto">
               <div className="relative w-full h-full rounded-2xl overflow-auto p-2 sm:p-5">
-                <M2MSlip onClose={handleCloseModal} prefillPartner={modalState.prefill} />
+                <M2MSlip onClose={handleCloseModal} onDirtyChange={setIsSlipDirty} prefillPartner={modalState.prefill} />
               </div>
             </div>
           </div>
@@ -382,9 +390,9 @@ export default function FunctionalPage() {
 
       {modalState?.type === "visitors" && (
         <div className="fixed inset-0 z-[1000]" role="dialog" aria-modal="true">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleCloseModal} />
-          <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4">
-            <div className="w-full h-full max-w-[1600px] max-h-[100vh]">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleBackdropClose} />
+          <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4 pointer-events-none">
+            <div className="w-full h-full max-w-[1600px] max-h-[100vh] pointer-events-auto">
               <div className="relative w-full h-full rounded-2xl overflow-auto p-2 sm:p-5">
                 <Visitors onClose={handleCloseModal} />
               </div>

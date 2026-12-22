@@ -1,8 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import Filter from "./Components/Filter";
 import Checkbox from "./Components/Checkbox";
-import FilterButton from "./Components/FilterButton";
-import { useRef } from "react";
 
 export default function DirectoryFilters({
   region, setRegion,
@@ -19,13 +17,36 @@ export default function DirectoryFilters({
   onClear = () => { },
   onExport = () => { },
 }) {
+  const [searchInput, setSearchInput] = useState(search);
+  const debounceTimeout = useRef(null);
+  const isComposingRef = useRef(false);
+
+  useEffect(() => {
+    setSearchInput(search);
+  }, [search]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+    };
+  }, []);
+
   useEffect(() => {
     onChange({
       region, chapter, vertical, myChapterOnly, sort, search
     });
-  }, [region, chapter, vertical, myChapterOnly, sort, search]);
+  }, [region, chapter, vertical, myChapterOnly, sort, search, onChange]);
+
+  const scheduleSearch = (value) => {
+    if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+    debounceTimeout.current = setTimeout(() => {
+      setSearch(value);
+    }, 500);
+  };
 
   const clear = () => {
+    if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+    setSearchInput("");
     const reset = {
       region: regions[0],
       chapter: chapters[0],
@@ -43,15 +64,22 @@ export default function DirectoryFilters({
     onClear?.(reset);
   };
 
-  // Debounce search input
-  const debounceTimeout = useRef();
-
   const handleSearchChange = (e) => {
     const value = e.target.value;
+    setSearchInput(value);
+    if (!isComposingRef.current) {
+      scheduleSearch(value);
+    }
+  };
+
+  const handleCompositionStart = () => {
+    isComposingRef.current = true;
     if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
-    debounceTimeout.current = setTimeout(() => {
-      setSearch(value);
-    }, 500);
+  };
+
+  const handleCompositionEnd = (e) => {
+    isComposingRef.current = false;
+    scheduleSearch(e.target.value);
   };
 
   return (
@@ -67,8 +95,10 @@ export default function DirectoryFilters({
           type="text"
           className="w-full pl-10 pr-4 py-3 bg-gray-50 dark:bg-gray-800 border border-transparent dark:border-gray-700 text-gray-900 dark:text-gray-100 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-400 transition-all text-sm font-semibold placeholder-gray-400"
           placeholder="Search members or verticals..."
-          defaultValue={search}
+          value={searchInput}
           onChange={handleSearchChange}
+          onCompositionStart={handleCompositionStart}
+          onCompositionEnd={handleCompositionEnd}
         />
       </div>
 

@@ -240,9 +240,10 @@ const ProfileStrip = ({
 
             {editable && (
               <button
+                type="button"
                 onClick={() => {
+                  openFileSelector();
                   setShowImagePreview(false);
-                  setTimeout(openFileSelector, 100);
                 }}
                 disabled={uploading}
                 className="flex items-center gap-2 px-6 py-3.5 bg-white text-gray-900 rounded-full font-bold shadow-xl active:scale-95 transition-all hover:bg-gray-50"

@@ -7,9 +7,10 @@ import {
   ArrowUpDown, 
   ArrowUp, 
   ArrowDown,
-  Check,
-  Calendar
+  Check
 } from 'lucide-react';
+import { downloadCsvFile } from '../../utils/csv';
+import { getDate } from '../../utils/getDate.mjs';
 
 const TABLE_COLUMNS = [
     { key: 'rank', label: 'Rank', sortable: true, width: 'w-16 sm:w-20 text-center' },
@@ -104,7 +105,7 @@ const MemberDetails= ({chapterId = null}) => {
         setError(null);
         try {
             // Construct URL with date query parameters if they exist
-            let url = `${import.meta.env.VITE_BACKEND_SERVER}/activity/getactivityofusers?chapterid=${chapterId}`;
+            let url = `${import.meta.env.VITE_BACKEND_SERVER}/activity/getactivityofusers?chapterid=${encodeURIComponent(chapterId)}`;
             const params = new URLSearchParams();
             if (dateRange.from) params.append('fromDate', dateRange.from);
             if (dateRange.to) params.append('toDate', dateRange.to);
@@ -118,8 +119,9 @@ const MemberDetails= ({chapterId = null}) => {
             });
             
             if (!response.ok) throw new Error(`Error: ${response.status}`);
-            let data = await response.json();
-            data = data.map((item, i) => ({
+            const rawData = await response.json();
+            const list = Array.isArray(rawData) ? rawData : [];
+            const data = list.map((item, i) => ({
                 ...item,
                 rank: i + 1,
                 businessMade: formatToCr(item.businessMade),
@@ -166,25 +168,15 @@ const MemberDetails= ({chapterId = null}) => {
 
     const handleExport = () => {
         try {
-            const csvHeader = TABLE_COLUMNS.filter(col => visibleColumns[col.key]).map(col => col.label).join(',');
-            const csvRows = filteredAndSortedData.map(row =>
-                TABLE_COLUMNS.filter(col => visibleColumns[col.key]).map(col => {
-                    const value = row[col.key];
-                    return typeof value === 'string' ? `"${value}"` : value;
-                }).join(',')
+            const activeCols = TABLE_COLUMNS.filter(col => visibleColumns[col.key]);
+            const headers = activeCols.map(col => col.label);
+            const rows = filteredAndSortedData.map(row =>
+                activeCols.map(col => row[col.key] ?? '')
             );
-            const csv = [csvHeader, ...csvRows].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const link = document.createElement('a');
-            const url = URL.createObjectURL(blob);
-            link.setAttribute('href', url);
-            link.setAttribute('download', `member_analytics_${new Date().toISOString().split('T')[0]}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
+            downloadCsvFile(`member_analytics_${getDate()}.csv`, headers, rows);
             setSuccess('Data exported successfully');
             setTimeout(() => setSuccess(null), 2000);
-        } catch (err) {
+        } catch {
             setError('Export failed');
         }
     };
@@ -370,7 +362,7 @@ const MemberDetails= ({chapterId = null}) => {
                             ) : (
                                 filteredAndSortedData.map((row, idx) => (
                                     <tr 
-                                        key={idx}
+                                        key={row._id || row.userId || row.id || `${row.name || 'member'}-${idx}`}
                                         className="hover:bg-blue-50/50 dark:hover:bg-blue-900/10 transition-colors group"
                                     >
                                         {TABLE_COLUMNS.map(col => {

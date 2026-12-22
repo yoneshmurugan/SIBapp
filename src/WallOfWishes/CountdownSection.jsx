@@ -63,7 +63,7 @@ export default function CountdownSection({ nextEvent }) {
           Next Celebration Coming Up!
         </h2>
         <p className="relative z-10 text-gray-400 font-medium mb-2">
-          {nextEvent.memberName}'s {isBirthday ? '🎂 Birthday' : '💍 Anniversary'}
+          {nextEvent.memberName}'s {isBirthday ? 'Birthday' : 'Anniversary'}
         </p>
 
         {/* Member preview */}

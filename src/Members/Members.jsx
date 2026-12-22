@@ -56,28 +56,31 @@ function Members() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal) => {
     setLoading(true);
     setError(null);
     try {
       const query = getQueryString(filters);
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_SERVER}/profile/getallprofiles${query}`,
-        { method: "GET", credentials: "include" }
+        { method: "GET", credentials: "include", signal }
       );
       if (!response.ok) throw new Error("Failed to fetch profiles");
       const result = await response.json();
-      setData(result);
+      setData(Array.isArray(result) ? result : []);
     } catch (err) {
+      if (err.name === "AbortError") return;
       setError(err.message || "Error fetching data");
       setData([]);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [filters.region, filters.chapter, filters.vertical, filters.myChapterOnly, filters.search]);
 
   useEffect(() => {
-    fetchData();
+    const controller = new AbortController();
+    fetchData(controller.signal);
+    return () => controller.abort();
   }, [fetchData]);
 
   // Frontend Filtering and Sorting
@@ -131,8 +134,8 @@ function Members() {
     setFilteredData(result);
   }, [data, filters.search, filters.sort]);
 
-  const handleFilterChange = filters => setFilters(filters);
-  const handleClear = resetFilters => {
+  const handleFilterChange = useCallback(nextFilters => setFilters(nextFilters), []);
+  const handleClear = useCallback(resetFilters => {
     setFilters(resetFilters);
     // Reset individual states to keep them in sync
     setRegion(resetFilters.region);
@@ -141,7 +144,7 @@ function Members() {
     setSort(resetFilters.sort);
     setMyChapterOnly(resetFilters.myChapterOnly);
     setSearch(resetFilters.search);
-  };
+  }, []);
 
   const regionOptions = ["All Regions", ...regionnames];
   const chapterOptions = ["All Chapters", ...chapternames];
@@ -178,7 +181,7 @@ function Members() {
           {loading ? (
             <HalfPageLoader />
           ) : error ? (
-            <ErrorComponent message={error} />
+            <ErrorComponent message={error} onRetry={() => fetchData()} />
           ) : (
             <MemberList members={filteredData} />
           )}

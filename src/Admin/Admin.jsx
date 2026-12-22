@@ -8,15 +8,19 @@ import { useState, useEffect } from 'react'
 import PhotoGallery from '../Coordinatorsportal/components/PhotoGall'
 import { Image, LogOut, PhoneCall, ArrowRight } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import classNames from '../utils/classname'
+import { clearClientAuthState } from '../utils/authCleanup'
 
 
 
 export default function Admin() {
   const [showGallery, setShowGallery] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [logoutError, setLogoutError] = useState(null);
   const [newLeadsCount, setNewLeadsCount] = useState(null);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const logoutUrl = `${import.meta.env.VITE_BACKEND_SERVER}/auth/sessionLogout`;
   const logoutOptions = {
     method: "POST",
@@ -59,20 +63,19 @@ export default function Admin() {
   }
 
   async function onLogout() {
+    setLogoutError(null);
+    setLoading(true);
     try {
-      setLoading(true);
       const response = await fetch(logoutUrl, logoutOptions);
-      const data = await response.json();
-
-      if (data.message === "Logged out") {
-        navigate("/");
-      } else {
-        alert(`Logout failed: ${data.message || "Unknown error"}`);
+      if (!response.ok) {
+        setLogoutError('Signed out locally; server session cleanup returned an error.');
       }
-    } catch (error) {
-      alert(`Error occurred: ${error.message}`);
+    } catch {
+      setLogoutError('Signed out locally; unable to reach server.');
     } finally {
+      clearClientAuthState(queryClient);
       setLoading(false);
+      navigate('/signin', { replace: true });
     }
   }
 
@@ -119,6 +122,13 @@ export default function Admin() {
             </button>
           </div>
         </div>
+        {logoutError && (
+          <div className="max-w-7xl mx-auto px-6 mt-4">
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-sm">
+              {logoutError}
+            </div>
+          </div>
+        )}
         <div className="max-w-7xl mx-auto px-6 mt-6">
           <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:shadow-md transition-all duration-300">
             <div className="flex items-start sm:items-center gap-4">
@@ -161,16 +171,16 @@ export default function Admin() {
         <Stats />
         <RegionChapterManager />
         <StatTable />
-        <div className="mt-15 max-w-7xl mx-auto space-y-6">
+        <div className="mt-12 max-w-7xl mx-auto space-y-6">
           <h1 className="text-3xl font-bold dark:text-white">Reports</h1>
         </div>
-        <div className='grid grid-cols-1 md:grid-cols-2 gap-6'>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-7xl mx-auto mt-6">
           <LineGraph />
           <Graph />
         </div>
-        <div className="-mt-60 grid place-items-center max-w-7xl mx-auto grid-cols-1 md:grid-cols-2">
+        <div className="mt-10 grid place-items-center max-w-7xl mx-auto grid-cols-1 md:grid-cols-2 gap-8 items-start">
           <AlertSystem />
-          <div className='h-full mt-30'>
+          <div className="w-full flex justify-center">
             <div className="w-full max-w-lg p-12 rounded-3xl border shadow-xl transition-all duration-300
                         flex flex-col items-center text-center gap-8
                         /* Light Mode */
@@ -208,7 +218,8 @@ Connect with the people who make our events special and discover the members beh
             </div>
 
             <button
-              onClick={() => window.location.href = '/public-members'}
+              type="button"
+              onClick={() => navigate('/public-members')}
               className="flex items-center gap-3 px-6 py-3 rounded-xl text-base font-bold text-white shadow-md transition-all hover:-translate-y-1 hover:shadow-lg active:scale-95
               /* Button Colors - Blue to distinguish from Gallery */
               bg-blue-600 hover:bg-blue-700 

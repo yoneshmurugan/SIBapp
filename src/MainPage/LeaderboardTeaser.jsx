@@ -1,15 +1,18 @@
 import React from 'react';
-import { Trophy, Crown, Medal, ChevronRight, Loader2 } from 'lucide-react';
+import { Trophy, Crown, Medal, ChevronRight, Loader2, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import useFetch from '../hooks/useFetch';
 
 export default function LeaderboardTeaser() {
-  const currentMonth = new Date().toLocaleString('default', { month: 'long' });
-  const { data: leaderboard, loading } = useFetch(
+  const currentMonth = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', month: 'long' });
+  const { data: leaderboardRaw, loading, error, refetch } = useFetch(
     `${import.meta.env.VITE_BACKEND_SERVER}/gamification/leaderboard`,
     { method: "GET", credentials: "include" }
   );
+  const leaderboard = Array.isArray(leaderboardRaw)
+    ? leaderboardRaw.filter(u => (Number(u?.points) || 0) > 0)
+    : [];
   return (
     <div className="w-full bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden flex flex-col">
       
@@ -38,13 +41,25 @@ export default function LeaderboardTeaser() {
           <div className="w-full h-full flex items-center justify-center">
             <Loader2 className="animate-spin text-amber-500" size={32} />
           </div>
-        ) : (leaderboard || []).filter(u => u.points > 0).length === 0 ? (
+        ) : error ? (
+          <div className="w-full h-full flex flex-col items-center justify-center text-center p-4 gap-2">
+            <AlertCircle className="text-red-500" size={24} />
+            <p className="text-xs font-bold text-red-500">Failed to load leaderboard</p>
+            <button
+              type="button"
+              onClick={() => refetch?.()}
+              className="px-3 py-1 rounded-lg bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        ) : leaderboard.length === 0 ? (
           <div className="w-full h-full flex flex-col items-center justify-center text-center p-4">
             <p className="text-sm font-bold text-gray-500 dark:text-gray-400">The month just started!</p>
             <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">No points earned yet.</p>
           </div>
         ) : (
-          (leaderboard || []).filter(u => u.points > 0).slice(0, 3).map((user) => (
+          leaderboard.slice(0, 3).map((user) => (
             <div key={user.id} className="flex items-center gap-3 group cursor-pointer">
             {/* Rank Badge */}
             <div className={clsx(

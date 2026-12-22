@@ -7,7 +7,7 @@ import IdCardModal from "./Components/IDcard";
 import EarnedBadgesCard from "./Components/EarnedBadgesCard";
 import ViewProfile from "./ViewProfile";
 import useFetch from "../hooks/useFetch";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { CreditCard, RefreshCw } from "lucide-react";
 
@@ -18,49 +18,40 @@ const isFilled = (val) => {
   return true;
 };
 
-function Profile() {
+function OwnProfile() {
   const [editable, setEditable] = useState(false);
   const [profileData, setProfileData] = useState(null);
   const [completionPercentage, setcompletionPercentage] = useState(0);
   const [showIdCard, setShowIdCard] = useState(false);
-  const { id } = useParams();
-
-  const queryParams = new URLSearchParams(window.location.search);
-  const user = queryParams.get("user");
-
-  if (id) {
-    return <ViewProfile />;
-  }
+  const createProfileStartedRef = useRef(false);
 
   const { data: showProfileData, loading: loading1, error: error1 } = useFetch(
-    id
-      ? null
-      : `${import.meta.env.VITE_BACKEND_SERVER}/profile/showprofile`,
+    `${import.meta.env.VITE_BACKEND_SERVER}/profile/showprofile`,
     {
       method: "GET",
-      credentials: "include"
+      credentials: "include",
     }
   );
 
   const { data: getProfileData, loading: loading2, error: error2 } = useFetch(
-    id
-      ? null
-      : `${import.meta.env.VITE_BACKEND_SERVER}/profile/getprofile`,
+    `${import.meta.env.VITE_BACKEND_SERVER}/profile/getprofile`,
     {
       method: "GET",
-      credentials: "include"
+      credentials: "include",
     }
   );
 
   useEffect(() => {
-    if (showProfileData?.editable && !id) {
+    if (showProfileData?.editable) {
       setEditable(showProfileData.editable);
     }
-  }, [showProfileData, id]);
+  }, [showProfileData]);
 
   useEffect(() => {
     if (!getProfileData) return;
     if (getProfileData.message === "Profile not found") {
+      if (createProfileStartedRef.current) return;
+      createProfileStartedRef.current = true;
       (async () => {
         try {
           const res = await fetch(
@@ -69,12 +60,14 @@ function Profile() {
               method: "POST",
               credentials: "include",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({})
+              body: JSON.stringify({}),
             }
           );
+          if (!res.ok) throw new Error("Failed to create profile");
           const data = await res.json();
           setProfileData(data);
         } catch (err) {
+          createProfileStartedRef.current = false;
           console.error("Error creating profile:", err);
         }
       })();
@@ -82,7 +75,7 @@ function Profile() {
       const formattedData = {
         ...getProfileData,
         wedding_date: getProfileData.wedding_date?.split("T")[0],
-        dob: getProfileData.dob?.split("T")[0]
+        dob: getProfileData.dob?.split("T")[0],
       };
       setProfileData({ ...formattedData, vertical_ids: getProfileData.vertical_ids });
     }
@@ -103,7 +96,7 @@ function Profile() {
       "native_place",
       "vagai_category",
       "kuladeivam",
-      "kulam_category"
+      "kulam_category",
     ];
     const professionalFields = [
       "company_name",
@@ -112,17 +105,17 @@ function Profile() {
       "annual_turnover",
       "services",
       "vertical_names",
-      "ideal_referral"
+      "ideal_referral",
     ];
     const bioFields = [
       "bio",
       "elevator_pitch_30s",
-      "why_sib"
+      "why_sib",
     ];
     const fieldsToCheck = [
       ...personalFields,
       ...professionalFields,
-      ...bioFields
+      ...bioFields,
     ];
     const total = fieldsToCheck.length;
     const filled = fieldsToCheck.reduce((acc, key) => {
@@ -133,6 +126,51 @@ function Profile() {
     setcompletionPercentage(pct);
   }, [profileData]);
 
+  const personalCardData = useMemo(() => ({
+    displayName: profileData?.display_name,
+    phone: profileData?.company_phone,
+    email: profileData?.company_email,
+    address: profileData?.company_address,
+    dob: profileData?.dob,
+    wedding: profileData?.wedding_date,
+    bloodGroup: profileData?.blood_group,
+    motherTongue: profileData?.native_place,
+    subCaste: profileData?.vagai_category,
+    kuladeivam: profileData?.kuladeivam,
+    gothram: profileData?.kulam_category,
+  }), [profileData]);
+
+  const professionalCardData = useMemo(() => ({
+    company: profileData?.company_name,
+    website: profileData?.website,
+    years: profileData?.years_in_business,
+    turnover: profileData?.annual_turnover,
+    services: profileData?.services || [],
+    verticals: profileData?.vertical_names || [],
+    referral: profileData?.ideal_referral,
+  }), [profileData]);
+
+  const initialBioData = useMemo(() => ([
+    {
+      title: "GAINS Profile",
+      content: profileData?.bio,
+      defaultOpen: true,
+      description: "A brief summary of your goals, achievements, interests, connections, and skills.",
+    },
+    {
+      title: "30-sec Pitch",
+      content: profileData?.elevator_pitch_30s,
+      defaultOpen: false,
+      description: "A concise introduction highlighting your business and main benefits in 30 seconds.",
+    },
+    {
+      title: "Why SIB?",
+      content: profileData?.why_sib,
+      defaultOpen: false,
+      description: "An opportunity to grow by connecting with the Sengunthar business community.",
+    },
+  ]), [profileData?.bio, profileData?.elevator_pitch_30s, profileData?.why_sib]);
+
   if (loading1 || loading2) {
     return (
       <div className="flex justify-center items-center min-h-screen text-gray-500">
@@ -142,17 +180,11 @@ function Profile() {
   }
 
   if (error1 || error2) {
-    console.error(error1 || error2);
     return (
       <div className="text-red-500 text-center mt-10">
         Failed to load profile.
       </div>
     );
-  }
-
-  // If we are viewing another user's profile via ID, render the ViewProfile component.
-  if (id) {
-    return <ViewProfile />;
   }
 
   return (
@@ -176,87 +208,39 @@ function Profile() {
         {/* Action Bar for Profile */}
         <div className="mt-4 flex justify-end gap-3">
           <button
+            type="button"
             onClick={() => window.location.reload()}
             className="flex items-center gap-2 px-5 py-2.5 bg-white text-gray-700 border border-gray-300 rounded-lg shadow-sm hover:bg-gray-50 transition-all duration-200 font-medium text-sm"
           >
             <RefreshCw size={18} />
             Refresh
           </button>
-          
-          {!id && (
-            <button
-              onClick={() => setShowIdCard(true)}
-              className="hidden md:flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-lg shadow-md hover:shadow-lg transform hover:-translate-y-0.5 transition-all duration-200 font-medium text-sm"
-            >
-              <CreditCard size={18} />
-              View ID Card
-            </button>
-          )}
+
+          <button
+            type="button"
+            onClick={() => setShowIdCard(true)}
+            className="hidden md:flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-lg shadow-md hover:shadow-lg transform hover:-translate-y-0.5 transition-all duration-200 font-medium text-sm"
+          >
+            <CreditCard size={18} />
+            View ID Card
+          </button>
         </div>
 
         <section className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           <div className="order-1">
-            <ProfileCard
-              data={{
-                displayName: profileData?.display_name,
-                phone: profileData?.company_phone,
-                email: profileData?.company_email,
-                address: profileData?.company_address,
-                dob: profileData?.dob,
-                wedding: profileData?.wedding_date,
-                bloodGroup: profileData?.blood_group,
-                motherTongue: profileData?.native_place,
-                subCaste: profileData?.vagai_category,
-                kuladeivam: profileData?.kuladeivam,
-                gothram: profileData?.kulam_category
-              }}
-              editable={editable}
-            />
+            <ProfileCard data={personalCardData} editable={editable} />
           </div>
           <div className="order-2">
-            <ProfessionalDetailsCard
-              datagiven={{
-                company: profileData?.company_name,
-                website: profileData?.website,
-                years: profileData?.years_in_business,
-                turnover: profileData?.annual_turnover,
-                services: profileData?.services || [],
-                verticals: profileData?.vertical_names || [],
-                referral: profileData?.ideal_referral
-              }}
-              editable={editable}
-            />
+            <ProfessionalDetailsCard datagiven={professionalCardData} editable={editable} />
           </div>
           <div className="order-3 md:col-span-2 lg:col-span-1 flex flex-col gap-4">
             <EarnedBadgesCard />
-            <MyBioCard
-              editable={editable}
-              initialBioData={[
-                {
-                  title: "GAINS Profile",
-                  content: profileData?.bio,
-                  defaultOpen: true,
-                  description: "A brief summary of your goals, achievements, interests, connections, and skills."
-                },
-                {
-                  title: "30-sec Pitch",
-                  content: profileData?.elevator_pitch_30s,
-                  defaultOpen: false,
-                  description: "A concise introduction highlighting your business and main benefits in 30 seconds."
-                },
-                {
-                  title: "Why SIB?",
-                  content: profileData?.why_sib,
-                  defaultOpen: false,
-                  description: "An opportunity to grow by connecting with the Sengunthar business community."
-                }
-              ]}
-            />
+            <MyBioCard editable={editable} initialBioData={initialBioData} />
           </div>
         </section>
       </div>
 
-      {!id && showIdCard && (
+      {showIdCard && (
         <IdCardModal
           isOpen={showIdCard}
           onClose={() => setShowIdCard(false)}
@@ -266,6 +250,14 @@ function Profile() {
       )}
     </main>
   );
+}
+
+function Profile() {
+  const { id } = useParams();
+  if (id) {
+    return <ViewProfile />;
+  }
+  return <OwnProfile />;
 }
 
 export default Profile;

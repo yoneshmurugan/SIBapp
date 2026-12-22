@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Check, X, Users, CheckCircle, UploadCloud, ChevronRight, AlertCircle, ArrowLeft, Search, Filter, History, TrendingUp, DollarSign, Handshake, Medal, ArrowDownAZ } from 'lucide-react';
 import AttendanceOverview from './AttendanceReport';
+import { getDate } from '../../utils/getDate.mjs';
 
 function MemberActivityReport({ onBack }) {
     const [memberData, setMemberData] = useState([]);
@@ -45,7 +46,7 @@ function MemberActivityReport({ onBack }) {
             const activities = await activitiesRes.json();
             const meetingsData = await meetingsRes.json();
 
-            const processedMembers = (activities || []).map((member) => ({
+            const processedMembers = (Array.isArray(activities) ? activities : []).map((member) => ({
                 ...member,
                 approvalStatus: 'PENDING',
                 attendance: 'Present',
@@ -56,7 +57,7 @@ function MemberActivityReport({ onBack }) {
             }));
 
             setMemberData(processedMembers);
-            setMeetings(meetingsData || []);
+            setMeetings(Array.isArray(meetingsData) ? meetingsData : []);
         } catch (err) {
             setError(err.message);
         } finally {
@@ -129,7 +130,7 @@ function MemberActivityReport({ onBack }) {
         try {
             const notificationData = {
                 receiverList: memberIds,
-                header: `✅ Activity Report Approved!`,
+                header: 'Activity Report Approved!',
                 content: `Great news! Your recent meeting and business activity data has been officially verified and approved by the coordinator. Keep building those connections!`,
             };
 
@@ -192,8 +193,7 @@ function MemberActivityReport({ onBack }) {
         setLoading(true);
         setShowConfirmModal(false);
         try {
-            const today = new Date();
-            const formattedDate = today.toISOString().split('T')[0];
+            const formattedDate = getDate();
             const data = {
                 usersdata: memberData.map(m => ({
                     id: m.id,

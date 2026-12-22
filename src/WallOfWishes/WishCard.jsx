@@ -1,5 +1,5 @@
-import { Cake, Heart, Sparkles, Calendar } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Cake, Heart, Sparkles, Calendar, Check } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import { useState } from 'react';
 import useFetch from '../hooks/useFetch';
@@ -7,6 +7,7 @@ import useFetch from '../hooks/useFetch';
 export default function WishCard({ memberName, profileImage, type, date, targetDate, chapterName, profileId, userId, index = 0 }) {
   const isBirthday = type === 'birthday';
   const Icon = isBirthday ? Cake : Heart;
+  const navigate = useNavigate();
 
   const [status, setStatus] = useState('idle');
 
@@ -101,8 +102,18 @@ export default function WishCard({ memberName, profileImage, type, date, targetD
   };
 
   return (
-    <Link
-      to={linkTarget}
+    <div
+      role={profileId ? "link" : undefined}
+      tabIndex={profileId ? 0 : undefined}
+      onClick={() => {
+        if (profileId) navigate(linkTarget);
+      }}
+      onKeyDown={(e) => {
+        if (profileId && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          navigate(linkTarget);
+        }
+      }}
       className="relative group w-full max-w-sm mx-auto block cursor-pointer"
       style={{ animationDelay: `${index * 150}ms` }}
     >
@@ -226,9 +237,10 @@ export default function WishCard({ memberName, profileImage, type, date, targetD
 
           {/* Send Wishes Button */}
           {date === "Today" && (
-            <button 
+            <button
+              type="button"
               onClick={handleSendWish}
-              disabled={status !== 'idle'}
+              disabled={status !== 'idle' && status !== 'error'}
               className={clsx(
               "mt-6 w-full py-3.5 rounded-2xl text-sm font-extrabold text-white shadow-lg transition-all duration-300",
               "active:scale-95 flex items-center justify-center gap-2.5 uppercase tracking-wide cursor-pointer",
@@ -238,17 +250,17 @@ export default function WishCard({ memberName, profileImage, type, date, targetD
               status === 'loading' && "bg-gray-500 opacity-80 cursor-wait",
               status === 'success' && "bg-green-500 shadow-green-500/30",
               status === 'alreadysent' && "bg-gray-700 shadow-gray-700/30 cursor-not-allowed opacity-80",
-              status === 'error' && "bg-red-500"
+              status === 'error' && "bg-red-500 hover:bg-red-600"
             )}>
-              {status === 'idle' && <><Sparkles size={18} /> Send Wishes ✨</>}
+              {status === 'idle' && <><Sparkles size={18} /> Send Wishes</>}
               {status === 'loading' && "Sending..."}
-              {status === 'success' && "Wishes Sent 💖"}
-              {status === 'alreadysent' && "Already Sent Today ✓"}
-              {status === 'error' && "Failed, Retry?"}
+              {status === 'success' && <><Heart size={16} /> Wishes Sent</>}
+              {status === 'alreadysent' && <><Check size={16} /> Already Sent Today</>}
+              {status === 'error' && "Failed, Retry"}
             </button>
           )}
         </div>
       </div>
-    </Link>
+    </div>
   );
 }

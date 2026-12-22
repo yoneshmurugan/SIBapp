@@ -15,11 +15,14 @@ function isToday(dateStr) {
 }
 
 export default function WallOfWishes() {
-  const { data: allEventsData, loading } = useFetch(
+  const { data: allEventsData, loading, error, refetch } = useFetch(
     `${import.meta.env.VITE_BACKEND_SERVER}/public/upcoming-celebrations`
   );
 
-  const allEvents = allEventsData || [];
+  const allEvents = useMemo(
+    () => (Array.isArray(allEventsData) ? allEventsData : []),
+    [allEventsData]
+  );
 
   const todaysCelebrants = useMemo(
     () => allEvents.filter(e => isToday(e.targetDate)),
@@ -153,7 +156,7 @@ export default function WallOfWishes() {
               Wall of Wishes
             </h1>
             <p className="mt-4 text-lg sm:text-xl text-gray-400 font-medium max-w-lg">
-              Celebrate the special moments of our SIB family ✨
+              Celebrate the special moments of our SIB family
             </p>
 
             {/* Animated divider */}
@@ -179,7 +182,7 @@ export default function WallOfWishes() {
                 </div>
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-yellow-200 via-amber-200 to-orange-200">
-                🎉 Today's Celebrations!
+                Today's Celebrations!
               </h2>
             </div>
 
@@ -290,9 +293,23 @@ export default function WallOfWishes() {
         )}
 
         {/* ═══════════════════════════════════════════════════════════════ */}
-        {/*  EMPTY STATE                                                   */}
+        {/*  ERROR / EMPTY STATE                                           */}
         {/* ═══════════════════════════════════════════════════════════════ */}
-        {allEvents.length === 0 && (
+        {error ? (
+          <div className="relative max-w-lg mx-auto mt-16">
+            <div className="relative flex flex-col items-center justify-center p-12 bg-gray-900/60 rounded-3xl border border-red-800/40 backdrop-blur-sm text-center gap-4">
+              <h3 className="text-xl font-bold text-red-400">Failed to load celebrations</h3>
+              <p className="text-gray-400 text-sm">{error}</p>
+              <button
+                type="button"
+                onClick={() => refetch?.()}
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-gray-950 font-bold text-sm transition-colors"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        ) : allEvents.length === 0 && (
           <div className="relative max-w-lg mx-auto mt-16">
             <div className="absolute -inset-2 rounded-3xl blur-xl opacity-15 bg-gradient-to-r from-gray-500 to-gray-600" />
             <div className="relative flex flex-col items-center justify-center p-16 bg-gray-900/50 rounded-3xl border border-gray-800/50 backdrop-blur-sm">

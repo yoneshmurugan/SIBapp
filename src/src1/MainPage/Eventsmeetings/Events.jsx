@@ -35,16 +35,33 @@ const EventsMeetingsPage = () => {
   const [selectedChapter, setSelectedChapter] = useState('All Chapters');
   const [viewType, setViewType] = useState('upcoming'); // 'upcoming' | 'past' | 'all'
   const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'meeting' | 'event'
-  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [isDarkMode] = useState(true);
+
+  const getIstDateKey = (date) => {
+    if (!date || Number.isNaN(date.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  };
 
   // --- Data Fetching ---
   useEffect(() => {
+    const controller = new AbortController();
     const fetchData = async () => {
+      if (!BACKEND_SERVER_URL) {
+        setError('Backend URL is not configured');
+        setLoading(false);
+        return;
+      }
       setLoading(true);
+      setError(null);
       try {
         const [meetingsRes, eventsRes] = await Promise.all([
-          fetch(`${BACKEND_SERVER_URL}/public/getmeetings`),
-          fetch(`${BACKEND_SERVER_URL}/public/getallevents`)
+          fetch(`${BACKEND_SERVER_URL}/public/getmeetings`, { signal: controller.signal }),
+          fetch(`${BACKEND_SERVER_URL}/public/getallevents`, { signal: controller.signal })
         ]);
 
         if (!meetingsRes.ok || !eventsRes.ok) throw new Error('Failed to fetch data');
@@ -52,53 +69,70 @@ const EventsMeetingsPage = () => {
         const meetingsData = await meetingsRes.json();
         const eventsData = await eventsRes.json();
 
-        setData({ meetings: meetingsData, events: eventsData });
+        setData({
+          meetings: Array.isArray(meetingsData) ? meetingsData : [],
+          events: Array.isArray(eventsData) ? eventsData : []
+        });
       } catch (err) {
+        if (err.name === 'AbortError') return;
         console.error("API Error:", err);
-        setError(err.message);
+        setError(err.message || 'Failed to fetch schedule');
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
     fetchData();
+    return () => controller.abort();
   }, []);
 
   // --- Derived Data (Normalization & Filtering) ---
-  const { processedData, uniqueChapters, stats } = useMemo(() => {
-    const { meetings, events } = data;
+  const { processedData, uniqueChapters, stats, todayIstKey } = useMemo(() => {
+    const meetings = Array.isArray(data.meetings) ? data.meetings : [];
+    const events = Array.isArray(data.events) ? data.events : [];
 
     // 1. Normalize Data Structure
-    const normalizedMeetings = meetings.map(m => ({
-      ...m,
-      _type: 'meeting',
-      _id: m._id || `m-${Math.random()}`,
-      _date: new Date(m.meeting_date),
-      _title: m.title,
-      _location: m.location,
-      _chapterName: m.chapter?.chapter_name || 'General',
-      _status: m.meeting_status
-    }));
+    const normalizedMeetings = meetings.map((m, idx) => {
+      const dateObj = new Date(m.meeting_date);
+      const validTs = Number.isFinite(dateObj.getTime()) ? dateObj.getTime() : 0;
+      return {
+        ...m,
+        _type: 'meeting',
+        _id: m._id || `m-${m.title || 'meeting'}-${m.meeting_date || idx}-${idx}`,
+        _date: dateObj,
+        _sortTs: validTs,
+        _dateKey: getIstDateKey(dateObj),
+        _title: m.title || 'Untitled Meeting',
+        _location: m.location,
+        _chapterName: m.chapter?.chapter_name || 'General',
+        _status: m.meeting_status
+      };
+    });
 
-    const normalizedEvents = events.map(e => ({
-      ...e,
-      _type: 'event',
-      _id: e._id || `e-${Math.random()}`,
-      _date: new Date(e.event_date),
-      _title: e.event_title,
-      _location: e.location,
-      _chapterName: e.chapter?.chapter_name || 'General',
-      _status: e.event_status
-    }));
+    const normalizedEvents = events.map((e, idx) => {
+      const dateObj = new Date(e.event_date);
+      const validTs = Number.isFinite(dateObj.getTime()) ? dateObj.getTime() : 0;
+      return {
+        ...e,
+        _type: 'event',
+        _id: e._id || `e-${e.event_title || 'event'}-${e.event_date || idx}-${idx}`,
+        _date: dateObj,
+        _sortTs: validTs,
+        _dateKey: getIstDateKey(dateObj),
+        _title: e.event_title || 'Untitled Event',
+        _location: e.location,
+        _chapterName: e.chapter?.chapter_name || 'General',
+        _status: e.event_status
+      };
+    });
 
     let combined = [...normalizedMeetings, ...normalizedEvents];
 
     // 2. Extract Unique Chapters for Dropdown
     const chapters = ['All Chapters', ...new Set(combined.map(item => item._chapterName).filter(Boolean))].sort();
 
-    // 3. Filter Logic
-    const now = new Date();
-    now.setHours(0, 0, 0, 0); // Normalize today
+    // 3. Filter Logic (explicit Asia/Kolkata day boundary)
+    const todayKey = getIstDateKey(new Date());
 
     combined = combined.filter(item => {
       // Search Filter
@@ -116,17 +150,17 @@ const EventsMeetingsPage = () => {
 
       // Date View Filter
       let matchesDate = true;
-      if (viewType === 'upcoming') matchesDate = item._date >= now;
-      if (viewType === 'past') matchesDate = item._date < now;
+      if (viewType === 'upcoming') matchesDate = Boolean(item._dateKey) && item._dateKey >= todayKey;
+      if (viewType === 'past') matchesDate = Boolean(item._dateKey) && item._dateKey < todayKey;
 
       return matchesSearch && matchesChapter && matchesType && matchesDate;
     });
 
-    // 4. Sort (Ascending for Upcoming, Descending for Past)
+    // 4. Sort (Numeric timestamp: Ascending for Upcoming, Descending for Past)
     combined.sort((a, b) => {
       return viewType === 'past' 
-        ? b._date - a._date 
-        : a._date - b._date;
+        ? b._sortTs - a._sortTs 
+        : a._sortTs - b._sortTs;
     });
 
     // 5. Stats
@@ -136,12 +170,14 @@ const EventsMeetingsPage = () => {
       events: combined.filter(i => i._type === 'event').length
     };
 
-    return { processedData: combined, uniqueChapters: chapters, stats };
+    return { processedData: combined, uniqueChapters: chapters, stats, todayIstKey: todayKey };
   }, [data, searchQuery, selectedChapter, viewType, typeFilter]);
 
   // --- Utility Helper ---
   const formatDate = (dateObj) => {
-    return dateObj.toLocaleDateString('en-US', { 
+    if (!dateObj || Number.isNaN(dateObj.getTime())) return 'Date TBD';
+    return dateObj.toLocaleDateString('en-IN', {
+      timeZone: 'Asia/Kolkata',
       weekday: 'short', 
       month: 'short', 
       day: 'numeric',
@@ -307,10 +343,10 @@ const EventsMeetingsPage = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-6">
             {processedData.map((item) => {
               const isEvent = item._type === 'event';
-              const isPast = item._date < new Date();
+              const isPast = Boolean(item._dateKey) && item._dateKey < todayIstKey;
               
-              // Dynamic Colors based on Type
-              const themeColor = isEvent ? 'red' : 'yellow';
+              // Dynamic Colors based on Type (static classes so Tailwind doesn't purge them)
+              const hoverTitleColor = isEvent ? 'group-hover:text-red-500' : 'group-hover:text-yellow-500';
               const borderColor = isDarkMode 
                 ? (isEvent ? 'group-hover:border-red-900/50' : 'group-hover:border-yellow-900/50')
                 : (isEvent ? 'group-hover:border-red-300' : 'group-hover:border-yellow-400');
@@ -344,7 +380,7 @@ const EventsMeetingsPage = () => {
                       )}
                     </div>
 
-                    <h3 className={`text-lg font-bold mb-2 line-clamp-2 leading-snug group-hover:text-${themeColor}-500 transition-colors`}>
+                    <h3 className={`text-lg font-bold mb-2 line-clamp-2 leading-snug ${hoverTitleColor} transition-colors`}>
                       {item._title}
                     </h3>
 
@@ -365,7 +401,7 @@ const EventsMeetingsPage = () => {
                   <div className={`px-5 py-4 border-t flex items-center justify-between ${isDarkMode ? 'bg-zinc-950/30 border-zinc-800' : 'bg-gray-50 border-gray-100'}`}>
                     <div className="flex flex-col">
                       <span className={`text-xs font-bold uppercase ${isDarkMode ? 'text-zinc-500' : 'text-zinc-400'}`}>
-                         {item._date.toLocaleString('en-US', { weekday: 'long' })}
+                         {Number.isNaN(item._date.getTime()) ? '' : item._date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long' })}
                       </span>
                       <div className="flex items-center gap-2">
                         <Calendar size={14} className={isEvent ? 'text-red-500' : 'text-yellow-500'} />

@@ -66,7 +66,7 @@ function HeaderLinks({ onClick = null, classname = "", ismembers = false, memfoo
         key={index}
         href={link.url}
         className={classname}
-        data-text={link.name}z
+        data-text={link.name}
         onClick={onClick}
       >
         {link.name}

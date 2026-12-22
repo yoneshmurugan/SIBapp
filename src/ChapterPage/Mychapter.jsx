@@ -59,7 +59,7 @@ function Meetings() {
                 content={dropdown}
                 name={"Select Company"}
                 state={state.dropdown}
-                update={update}
+                update={v => update({ dropdown: v })}
               />
             </div>
           </div>

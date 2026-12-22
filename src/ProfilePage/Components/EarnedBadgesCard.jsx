@@ -4,14 +4,13 @@ import { Award, Trophy, Star, Target, Crown, Calendar } from 'lucide-react';
 import clsx from 'clsx';
 
 export default function EarnedBadgesCard() {
-  const { data: userBadgesData, loading } = useFetch(
+  const { data: userBadgesData, loading, error, refetch } = useFetch(
     `${import.meta.env.VITE_BACKEND_SERVER}/gamification/my-badges`,
     { method: "GET", credentials: "include" }
   );
 
   const badges = useMemo(() => {
-    if (!userBadgesData || userBadgesData.error) return [];
-    return userBadgesData;
+    return Array.isArray(userBadgesData) ? userBadgesData : [];
   }, [userBadgesData]);
 
   if (loading) {
@@ -22,7 +21,22 @@ export default function EarnedBadgesCard() {
     );
   }
 
-  if (!badges || badges.length === 0) return null;
+  if (error) {
+    return (
+      <div className="bg-white rounded-xl shadow-sm border border-red-200 overflow-hidden h-full p-5 flex flex-col items-center justify-center gap-2 text-center">
+        <p className="text-sm font-semibold text-red-600">Failed to load badges</p>
+        <button
+          type="button"
+          onClick={() => refetch?.()}
+          className="px-3 py-1 rounded-lg bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 transition-colors"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (badges.length === 0) return null;
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden h-full">

@@ -25,7 +25,7 @@ export function EventDetailModal({ event, isOpen, onClose, onUpdated }) {
   const [saveError, setSaveError] = useState(null);
 
   const { data: access } = useFetch(
-    `${import.meta.env.VITE_BACKEND_SERVER}/dashboard/caneditevents`,
+    isOpen ? `${import.meta.env.VITE_BACKEND_SERVER}/dashboard/caneditevents` : null,
     {
       method: "GET",
       credentials: "include",

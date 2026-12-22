@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft, Phone, MessageCircle, Share2, Loader2,
+  ArrowLeft, Phone, MessageCircle, Share2, Loader2, AlertTriangle,
   MapPin, Mail, Calendar, Heart, Briefcase, Globe, Award, Star, Building2,
   User, Clock, DollarSign, Target, Quote, BookOpen, Crown
 } from "lucide-react";
@@ -113,8 +113,10 @@ export default function ViewProfile() {
   const isDummyUser = id?.startsWith('dummy-');
 
   const { data: profileDataResponse, loading: profileLoading, error: profileError } = useFetch(
-    isDummyUser ? null : `${import.meta.env.VITE_BACKEND_SERVER}/public/getprofilebyid/${id}?user=${userId}`,
-    { method: "GET", credentials: "include" }
+    isDummyUser || !id
+      ? null
+      : `${import.meta.env.VITE_BACKEND_SERVER}/public/getprofilebyid/${encodeURIComponent(id)}?user=${encodeURIComponent(userId || "")}`,
+    { method: "GET" }
   );
 
   const { data: userBadgesDataResponse } = useFetch(
@@ -151,13 +153,10 @@ export default function ViewProfile() {
   const profileData = isDummyUser ? mockProfileData : profileDataResponse;
   const loading = isDummyUser ? false : profileLoading;
   const error = isDummyUser ? null : profileError;
-  
-  console.log("DEBUG ViewProfile", { id, isDummyUser, profileData, mockProfileData, error });
 
   const userBadges = useMemo(() => {
     if (isDummyUser) return mockBadges;
-    if (!userBadgesDataResponse || userBadgesDataResponse.error) return [];
-    return userBadgesDataResponse;
+    return Array.isArray(userBadgesDataResponse) ? userBadgesDataResponse : [];
   }, [userBadgesDataResponse, isDummyUser, mockBadges]);
 
   // Share handler
@@ -209,7 +208,7 @@ export default function ViewProfile() {
     return (
       <div className="min-h-screen bg-[#050505] flex flex-col items-center justify-center gap-6 px-6" style={{ paddingTop: "env(safe-area-inset-top)" }}>
         <div className="w-24 h-24 rounded-full bg-red-500/10 flex items-center justify-center mb-2">
-          <span className="text-red-500 text-4xl">⚠️</span>
+          <AlertTriangle className="text-red-500 w-10 h-10" />
         </div>
         <p className="text-white/70 text-[18px] font-bold text-center">Failed to load profile.</p>
         <button onClick={() => navigate(-1)} className="px-8 py-4 rounded-full bg-white/5 text-white/90 font-bold tracking-wide hover:bg-white/10 active:scale-95 transition-all">Go Back</button>
@@ -224,8 +223,8 @@ export default function ViewProfile() {
   const phone = profile.company_phone || "";
   const avatar = profile.profile_image_url;
   const chapter = profile.chaptername || profile.chapter_name || "";
-  const services = profile.services || [];
-  const verticals = profile.vertical_names || [];
+  const services = Array.isArray(profile.services) ? profile.services : [];
+  const verticals = Array.isArray(profile.vertical_names) ? profile.vertical_names : [];
   const initials = name.trim().split(" ").map(n => n[0] || "").join("").toUpperCase().slice(0, 2);
   const whatsappLink = phone ? `https://wa.me/${cleanPhone(phone)}` : "#";
   const callLink = phone ? `tel:${phone}` : "#";

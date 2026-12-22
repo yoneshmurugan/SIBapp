@@ -1,5 +1,5 @@
 import { PencilLine, Save, Plus } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Chip from "./Chip";
 
 const COLORS = [
@@ -91,56 +91,78 @@ const ProfessionalDetailsCard = ({
   },
   editable = false,
 }) => {
-  const initialData = {
+  const toChipItems = (arr) =>
+    (Array.isArray(arr) ? arr : []).map((val) => ({
+      id: `chip-${nextKeyIdRef.current++}`,
+      value: val ?? "",
+    }));
+
+  const nextKeyIdRef = useRef(0);
+
+  const buildInitialData = () => ({
     company_name: datagiven.company_name || datagiven.company || "",
     website: datagiven.website || "",
     years_in_business: datagiven.years_in_business ?? datagiven.years ?? "",
     annual_turnover: datagiven.annual_turnover ?? datagiven.turnover ?? "",
-    services: datagiven.services ?? [],
-    vertical_ids: datagiven.vertical_ids ?? datagiven.verticals ?? [],
+    services: toChipItems(datagiven.services),
+    vertical_ids: toChipItems(datagiven.vertical_ids ?? datagiven.verticals),
     ideal_referral: datagiven.ideal_referral ?? datagiven.referral ?? "",
-  };
+  });
 
   const [isEditing, setIsEditing] = useState(false);
-  const [data, setData] = useState(initialData);
+  const [data, setData] = useState(buildInitialData);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [response, setResponse] = useState("");
 
   useEffect(() => {
-    setData(initialData);
+    setData(buildInitialData());
   }, [datagiven]);
 
-  const updateCompanyName = (value) => setData({ ...data, company_name: value });
-  const updateWeblink = (value) => setData({ ...data, website: value });
-  const updateYears = (value) => setData({ ...data, years_in_business: value });
-  const updateTurnover = (value) => setData({ ...data, annual_turnover: value });
+  const updateCompanyName = (value) => setData(prev => ({ ...prev, company_name: value }));
+  const updateWeblink = (value) => setData(prev => ({ ...prev, website: value }));
+  const updateYears = (value) => setData(prev => ({ ...prev, years_in_business: value }));
+  const updateTurnover = (value) => setData(prev => ({ ...prev, annual_turnover: value }));
 
-  const updateService = (index, value) => {
-    const updated = [...data.services];
-    updated[index] = value;
-    setData({ ...data, services: updated });
+  const updateService = (chipId, value) => {
+    setData(prev => ({
+      ...prev,
+      services: prev.services.map(item => (item.id === chipId ? { ...item, value } : item)),
+    }));
   };
 
-  const deleteService = (index) => {
-    const updated = data.services.filter((_, i) => i !== index);
-    setData({ ...data, services: updated });
+  const deleteService = (chipId) => {
+    setData(prev => ({
+      ...prev,
+      services: prev.services.filter(item => item.id !== chipId),
+    }));
   };
 
-  const addService = () => setData({ ...data, services: [...data.services, ""] });
+  const addService = () =>
+    setData(prev => ({
+      ...prev,
+      services: [...prev.services, { id: `chip-${nextKeyIdRef.current++}`, value: "" }],
+    }));
 
-  const updateVertical = (index, value) => {
-    const updated = [...data.vertical_ids];
-    updated[index] = value;
-    setData({ ...data, vertical_ids: updated });
+  const updateVertical = (chipId, value) => {
+    setData(prev => ({
+      ...prev,
+      vertical_ids: prev.vertical_ids.map(item => (item.id === chipId ? { ...item, value } : item)),
+    }));
   };
 
-  const deleteVertical = (index) => {
-    const updated = data.vertical_ids.filter((_, i) => i !== index);
-    setData({ ...data, vertical_ids: updated });
+  const deleteVertical = (chipId) => {
+    setData(prev => ({
+      ...prev,
+      vertical_ids: prev.vertical_ids.filter(item => item.id !== chipId),
+    }));
   };
 
-  const addVertical = () => setData({ ...data, vertical_ids: [...data.vertical_ids, ""] });
+  const addVertical = () =>
+    setData(prev => ({
+      ...prev,
+      vertical_ids: [...prev.vertical_ids, { id: `chip-${nextKeyIdRef.current++}`, value: "" }],
+    }));
 
   const handleEditToggle = async () => {
     setError("");
@@ -153,8 +175,8 @@ const ProfessionalDetailsCard = ({
           website: data.website,
           years_in_business: Number(data.years_in_business) || 0,
           annual_turnover: Number(data.annual_turnover) || 0,
-          services: data.services,
-          vertical_ids: data.vertical_ids,
+          services: data.services.map(item => item.value),
+          vertical_ids: data.vertical_ids.map(item => item.value),
           ideal_referral: data.ideal_referral,
         };
         const res = await fetch(
@@ -220,21 +242,22 @@ const ProfessionalDetailsCard = ({
             BUSINESS VERTICALS
           </p>
           <div className="flex flex-wrap gap-2">
-            {data.vertical_ids.map((v, i) =>
+            {data.vertical_ids.map((v) =>
               isEditing ? (
                 <Chip
-                  key={i}
+                  key={v.id}
                   editable
-                  onChange={val => updateVertical(i, val)}
-                  onDelete={() => deleteVertical(i)}
+                  onChange={val => updateVertical(v.id, val)}
+                  onDelete={() => deleteVertical(v.id)}
                   isvertical={true}
-                >{v}</Chip>
+                >{v.value}</Chip>
               ) : (
-                <VerticalChip key={i}>{v}</VerticalChip>
+                <VerticalChip key={v.id}>{v.value}</VerticalChip>
               )
             )}
             {isEditing && (
               <button
+                type="button"
                 onClick={addVertical}
                 className="inline-flex items-center rounded-full border border-slate-200 dark:border-gray-600 bg-white dark:bg-gray-700 px-2 py-1 text-xs font-medium text-amber-600 dark:text-amber-400 shadow-sm hover:bg-amber-50 dark:hover:bg-amber-500/20"
               >
@@ -278,16 +301,17 @@ const ProfessionalDetailsCard = ({
             SERVICES OFFERED
           </p>
           <div className="flex flex-wrap gap-2">
-            {data.services.map((s, i) => (
+            {data.services.map((s) => (
               <Chip
-                key={i}
+                key={s.id}
                 editable={isEditing}
-                onChange={val => updateService(i, val)}
-                onDelete={() => deleteService(i)}
-              >{s}</Chip>
+                onChange={val => updateService(s.id, val)}
+                onDelete={() => deleteService(s.id)}
+              >{s.value}</Chip>
             ))}
             {isEditing && (
               <button
+                type="button"
                 onClick={addService}
                 className="inline-flex items-center rounded-full border border-slate-200 dark:border-gray-600 bg-white dark:bg-gray-700 px-2 py-1 text-xs font-medium text-amber-600 dark:text-amber-400 shadow-sm hover:bg-amber-50 dark:hover:bg-amber-500/20"
               >

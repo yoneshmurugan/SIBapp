@@ -43,32 +43,7 @@
   <link id="canonical-url" rel="canonical" href="https://senguntharinbusiness.com/" />
 
   <!-- Dynamic Domain Canonical & OG Sync Script -->
-  <script>
-    (function () {
-      try {
-        var host = window.location.hostname;
-        var pathname = window.location.pathname;
-        var domain = "https://senguntharinbusiness.com";
-        if (host.indexOf("senguntharinbusiness.in") !== -1) {
-          domain = "https://senguntharinbusiness.in";
-        }
-        var canonicalLink = document.getElementById("canonical-url");
-        if (canonicalLink) {
-          canonicalLink.setAttribute("href", domain + pathname);
-        }
-        var ogUrl = document.querySelector('meta[property="og:url"]');
-        if (ogUrl) {
-          ogUrl.setAttribute("content", domain + pathname);
-        }
-        var twitterUrl = document.querySelector('meta[name="twitter:url"]');
-        if (twitterUrl) {
-          twitterUrl.setAttribute("content", domain + pathname);
-        }
-      } catch (e) {
-        // Fallback gracefully to default static metadata
-      }
-    })();
-  </script>
+  <script src="/canonical.js"></script>
 
   <!-- Open Graph / Facebook / LinkedIn / WhatsApp -->
   <meta property="og:type" content="website" />
@@ -134,8 +109,7 @@
           "sameAs": [
             "https://senguntharinbusiness.in/",
             "https://www.facebook.com/profile.php?id=61584546941155&sk=reels_tab",
-            "https://www.instagram.com/sengunthar_in_business/",
-            "https://www.youtube.com/"
+            "https://www.instagram.com/sengunthar_in_business/"
           ]
         },
         {

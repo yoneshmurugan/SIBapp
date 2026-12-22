@@ -33,7 +33,7 @@ function CSAEPolicy() {
           3. User Reporting Channels
         </h2>
         <p className="text-gray-700 dark:text-gray-200">
-          Users can <span className="text-red-500 font-semibold">report abusive behaviors or content</span> via the in-app reporting tools or by contacting support at <a href="mailto:support@email.com" className="text-amber-700 font-medium underline">sibconnect2005@gmail.com</a>.
+          Users can <span className="text-red-500 font-semibold">report abusive behaviors or content</span> via the in-app reporting tools or by contacting support at <a href="mailto:senguntharinbusinesserode@gmail.com" className="text-amber-700 dark:text-amber-400 font-medium underline">senguntharinbusinesserode@gmail.com</a>.
           All reports are reviewed immediately and necessary action is taken.
         </p>
       </div>
@@ -72,7 +72,7 @@ function CSAEPolicy() {
       </div>
 
       <footer className="text-xs text-gray-500 dark:text-gray-400 border-t border-gray-100 dark:border-gray-800 pt-4">
-        © 2025 SIB - Sengunthar in business . All rights reserved.
+        © {new Date().getFullYear()} SIB - Sengunthar In Business. All rights reserved.
       </footer>
     </section>
   );
