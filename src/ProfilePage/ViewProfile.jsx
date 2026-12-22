@@ -113,8 +113,8 @@ export default function ViewProfile() {
   const isDummyUser = id?.startsWith('dummy-');
 
   const { data: profileDataResponse, loading: profileLoading, error: profileError } = useFetch(
-    isDummyUser ? null : `${import.meta.env.VITE_BACKEND_SERVER}/public/getprofilebyid/${id}?user=${userId}`,
-    { method: "GET", credentials: "include" }
+    isDummyUser ? null : `${import.meta.env.VITE_BACKEND_SERVER}/public/getprofilebyid/${encodeURIComponent(id || '')}?user=${encodeURIComponent(userId || '')}`,
+    { method: "GET" }
   );
 
   const { data: userBadgesDataResponse } = useFetch(
@@ -151,12 +151,10 @@ export default function ViewProfile() {
   const profileData = isDummyUser ? mockProfileData : profileDataResponse;
   const loading = isDummyUser ? false : profileLoading;
   const error = isDummyUser ? null : profileError;
-  
-  console.log("DEBUG ViewProfile", { id, isDummyUser, profileData, mockProfileData, error });
 
   const userBadges = useMemo(() => {
     if (isDummyUser) return mockBadges;
-    if (!userBadgesDataResponse || userBadgesDataResponse.error) return [];
+    if (!Array.isArray(userBadgesDataResponse)) return [];
     return userBadgesDataResponse;
   }, [userBadgesDataResponse, isDummyUser, mockBadges]);
 
@@ -209,7 +207,7 @@ export default function ViewProfile() {
     return (
       <div className="min-h-screen bg-[#050505] flex flex-col items-center justify-center gap-6 px-6" style={{ paddingTop: "env(safe-area-inset-top)" }}>
         <div className="w-24 h-24 rounded-full bg-red-500/10 flex items-center justify-center mb-2">
-          <span className="text-red-500 text-4xl">⚠️</span>
+          <span className="text-red-500 text-3xl font-black">!</span>
         </div>
         <p className="text-white/70 text-[18px] font-bold text-center">Failed to load profile.</p>
         <button onClick={() => navigate(-1)} className="px-8 py-4 rounded-full bg-white/5 text-white/90 font-bold tracking-wide hover:bg-white/10 active:scale-95 transition-all">Go Back</button>

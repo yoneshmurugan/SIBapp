@@ -1,8 +1,23 @@
 import { useState, useEffect, useMemo } from "react";
+import { Calendar } from "lucide-react";
 import Header from "../MainPage/Header";
 import MeetingsFilter from "./MeetingsFilter";
 import Stats from "../MyActivity/Stats";
-import Meeting from './Component/Meeting'
+import Meeting from './Component/Meeting';
+
+const istDateKeyFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const istDisplayFormatter = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: 'short',
+  day: '2-digit',
+});
 
 
 function Meetings() {
@@ -36,24 +51,24 @@ function Meetings() {
     () =>
       rawMeetings
         .filter(Boolean)
-        .map(r => ({
-          id: r._id ?? "",
-          date: r.meeting?.meeting_date
-            ? new Date(r.meeting.meeting_date).toISOString().slice(0, 10)
-            : "",
-          meetingDate: r.meeting?.meeting_date
-            ? new Date(r.meeting.meeting_date).toLocaleDateString()
-            : "",
-          title: r.meeting?.title ?? "",
-          location: r.meeting?.location ?? "",
-          meetingType: r.meeting?.meeting_type
-            ? r.meeting.meeting_type.charAt(0).toUpperCase() + r.meeting.meeting_type.slice(1)
-            : "",
-          duration: r.meeting?.duration ?? "",
-          status: r.attendance_status ?? "",
-          attendanceStatus:
-            r.attendance_status === "present" ? "Present" : "Absent",
-        })),
+        .map((r, idx) => {
+          const parsedDate = r.meeting?.meeting_date ? new Date(r.meeting.meeting_date) : null;
+          const validDate = parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate : null;
+          return {
+            id: r._id ?? `${r.meeting?._id || 'm'}-${idx}`,
+            date: validDate ? istDateKeyFormatter.format(validDate) : "",
+            meetingDate: validDate ? istDisplayFormatter.format(validDate) : "",
+            title: r.meeting?.title ?? "",
+            location: r.meeting?.location ?? "",
+            meetingType: r.meeting?.meeting_type
+              ? r.meeting.meeting_type.charAt(0).toUpperCase() + r.meeting.meeting_type.slice(1)
+              : "",
+            duration: r.meeting?.duration ?? "",
+            status: r.attendance_status ?? "",
+            attendanceStatus:
+              r.attendance_status === "present" ? "Present" : "Absent",
+          };
+        }),
     [rawMeetings]
   );
 
@@ -175,7 +190,7 @@ function Meetings() {
           ) : (
             <div className="flex flex-col items-center justify-center py-20 bg-white dark:bg-gray-800/50 border border-dashed border-gray-300 dark:border-gray-700 rounded-3xl">
               <div className="w-16 h-16 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center mb-4">
-                <span className="text-2xl">📅</span>
+                <Calendar className="w-7 h-7 text-gray-400" />
               </div>
               <p className="text-lg font-bold text-gray-900 dark:text-white">No Meetings Found</p>
               <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Try adjusting your filters to see more results.</p>

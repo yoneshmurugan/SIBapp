@@ -15,11 +15,12 @@ function isToday(dateStr) {
 }
 
 export default function WallOfWishes() {
-  const { data: allEventsData, loading } = useFetch(
-    `${import.meta.env.VITE_BACKEND_SERVER}/public/upcoming-celebrations`
+  const { data: allEventsData, loading, error, refetch } = useFetch(
+    `${import.meta.env.VITE_BACKEND_SERVER}/public/upcoming-celebrations`,
+    { method: "GET" }
   );
 
-  const allEvents = allEventsData || [];
+  const allEvents = Array.isArray(allEventsData) ? allEventsData : [];
 
   const todaysCelebrants = useMemo(
     () => allEvents.filter(e => isToday(e.targetDate)),
@@ -37,7 +38,23 @@ export default function WallOfWishes() {
   const hasCelebrants = todaysCelebrants.length > 0;
 
   if (loading) {
+    if (error) {
     return (
+      <div className="flex flex-col items-center justify-center w-full min-h-screen bg-gray-950 text-center px-6 gap-4">
+        <p className="text-red-400 text-lg font-bold">Failed to load celebrations.</p>
+        <p className="text-gray-400 text-sm">{error}</p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="px-6 py-2.5 rounded-xl bg-indigo-500 text-white font-bold text-sm hover:bg-indigo-400 transition-colors"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  return (
       <div
         className="flex flex-col items-center justify-center w-full min-h-screen overflow-hidden relative"
         style={{
@@ -102,6 +119,22 @@ export default function WallOfWishes() {
     );
   }
 
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center w-full min-h-screen bg-gray-950 text-center px-6 gap-4">
+        <p className="text-red-400 text-lg font-bold">Failed to load celebrations.</p>
+        <p className="text-gray-400 text-sm">{error}</p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="px-6 py-2.5 rounded-xl bg-indigo-500 text-white font-bold text-sm hover:bg-indigo-400 transition-colors"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div 
       className="flex flex-col items-center justify-start w-full min-h-screen transition-colors duration-300 overflow-hidden relative"
@@ -153,7 +186,7 @@ export default function WallOfWishes() {
               Wall of Wishes
             </h1>
             <p className="mt-4 text-lg sm:text-xl text-gray-600 dark:text-gray-400 font-medium max-w-lg">
-              Celebrate the special moments of our SIB family ✨
+              Celebrate the special moments of our SIB family
             </p>
 
             {/* Animated divider */}
@@ -179,7 +212,7 @@ export default function WallOfWishes() {
                 </div>
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-amber-600 via-orange-600 to-yellow-600 dark:from-yellow-200 dark:via-amber-200 dark:to-orange-200">
-                🎉 Today's Celebrations!
+                Today's Celebrations
               </h2>
             </div>
 
@@ -263,7 +296,23 @@ export default function WallOfWishes() {
                 const diffDays = Math.ceil((eventDate - now) / 86400000);
                 const dateLabel = diffDays === 1 ? 'Tomorrow' : `In ${diffDays} days`;
 
-                return (
+                if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center w-full min-h-screen bg-gray-950 text-center px-6 gap-4">
+        <p className="text-red-400 text-lg font-bold">Failed to load celebrations.</p>
+        <p className="text-gray-400 text-sm">{error}</p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="px-6 py-2.5 rounded-xl bg-indigo-500 text-white font-bold text-sm hover:bg-indigo-400 transition-colors"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  return (
                   <div
                     key={event.id}
                     className="opacity-0"

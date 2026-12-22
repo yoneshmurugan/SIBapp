@@ -7,7 +7,7 @@ import IdCardModal from "./Components/IDcard";
 import EarnedBadgesCard from "./Components/EarnedBadgesCard";
 import ViewProfile from "./ViewProfile";
 import useFetch from "../hooks/useFetch";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { CreditCard, RefreshCw } from "lucide-react";
 
@@ -25,14 +25,7 @@ function Profile() {
   const [showIdCard, setShowIdCard] = useState(false);
   const { id } = useParams();
 
-  const queryParams = new URLSearchParams(window.location.search);
-  const user = queryParams.get("user");
-
-  if (id) {
-    return <ViewProfile />;
-  }
-
-  const { data: showProfileData, loading: loading1, error: error1 } = useFetch(
+  const { data: showProfileData, loading: loading1, error: error1, refetch: refetchShowProfile } = useFetch(
     id
       ? null
       : `${import.meta.env.VITE_BACKEND_SERVER}/profile/showprofile`,
@@ -42,7 +35,7 @@ function Profile() {
     }
   );
 
-  const { data: getProfileData, loading: loading2, error: error2 } = useFetch(
+  const { data: getProfileData, loading: loading2, error: error2, refetch: refetchGetProfile } = useFetch(
     id
       ? null
       : `${import.meta.env.VITE_BACKEND_SERVER}/profile/getprofile`,
@@ -133,6 +126,56 @@ function Profile() {
     setcompletionPercentage(pct);
   }, [profileData]);
 
+  const profileCardData = useMemo(() => ({
+    displayName: profileData?.display_name,
+    phone: profileData?.company_phone,
+    email: profileData?.company_email,
+    address: profileData?.company_address,
+    dob: profileData?.dob,
+    wedding: profileData?.wedding_date,
+    bloodGroup: profileData?.blood_group,
+    motherTongue: profileData?.native_place,
+    subCaste: profileData?.vagai_category,
+    kuladeivam: profileData?.kuladeivam,
+    gothram: profileData?.kulam_category
+  }), [profileData]);
+
+  const professionalDetailsData = useMemo(() => ({
+    company: profileData?.company_name,
+    website: profileData?.website,
+    years: profileData?.years_in_business,
+    turnover: profileData?.annual_turnover,
+    services: profileData?.services || [],
+    verticals: profileData?.vertical_names || [],
+    referral: profileData?.ideal_referral
+  }), [profileData]);
+
+  const initialBioData = useMemo(() => ([
+    {
+      title: "GAINS Profile",
+      content: profileData?.bio,
+      defaultOpen: true,
+      description: "A brief summary of your goals, achievements, interests, connections, and skills."
+    },
+    {
+      title: "30-sec Pitch",
+      content: profileData?.elevator_pitch_30s,
+      defaultOpen: false,
+      description: "A concise introduction highlighting your business and main benefits in 30 seconds."
+    },
+    {
+      title: "Why SIB?",
+      content: profileData?.why_sib,
+      defaultOpen: false,
+      description: "An opportunity to grow by connecting with the Sengunthar business community."
+    }
+  ]), [profileData]);
+
+  // If we are viewing another user's profile via ID, render the ViewProfile component.
+  if (id) {
+    return <ViewProfile />;
+  }
+
   if (loading1 || loading2) {
     return (
       <div className="flex justify-center items-center min-h-screen text-gray-500">
@@ -148,11 +191,6 @@ function Profile() {
         Failed to load profile.
       </div>
     );
-  }
-
-  // If we are viewing another user's profile via ID, render the ViewProfile component.
-  if (id) {
-    return <ViewProfile />;
   }
 
   return (
@@ -176,7 +214,10 @@ function Profile() {
         {/* Action Bar for Profile */}
         <div className="mt-4 flex justify-end gap-3">
           <button
-            onClick={() => window.location.reload()}
+            onClick={() => {
+              refetchShowProfile();
+              refetchGetProfile();
+            }}
             className="flex items-center gap-2 px-5 py-2.5 bg-white text-gray-700 border border-gray-300 rounded-lg shadow-sm hover:bg-gray-50 transition-all duration-200 font-medium text-sm"
           >
             <RefreshCw size={18} />
@@ -197,33 +238,13 @@ function Profile() {
         <section className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           <div className="order-1">
             <ProfileCard
-              data={{
-                displayName: profileData?.display_name,
-                phone: profileData?.company_phone,
-                email: profileData?.company_email,
-                address: profileData?.company_address,
-                dob: profileData?.dob,
-                wedding: profileData?.wedding_date,
-                bloodGroup: profileData?.blood_group,
-                motherTongue: profileData?.native_place,
-                subCaste: profileData?.vagai_category,
-                kuladeivam: profileData?.kuladeivam,
-                gothram: profileData?.kulam_category
-              }}
+              data={profileCardData}
               editable={editable}
             />
           </div>
           <div className="order-2">
             <ProfessionalDetailsCard
-              datagiven={{
-                company: profileData?.company_name,
-                website: profileData?.website,
-                years: profileData?.years_in_business,
-                turnover: profileData?.annual_turnover,
-                services: profileData?.services || [],
-                verticals: profileData?.vertical_names || [],
-                referral: profileData?.ideal_referral
-              }}
+              datagiven={professionalDetailsData}
               editable={editable}
             />
           </div>
@@ -231,26 +252,7 @@ function Profile() {
             <EarnedBadgesCard />
             <MyBioCard
               editable={editable}
-              initialBioData={[
-                {
-                  title: "GAINS Profile",
-                  content: profileData?.bio,
-                  defaultOpen: true,
-                  description: "A brief summary of your goals, achievements, interests, connections, and skills."
-                },
-                {
-                  title: "30-sec Pitch",
-                  content: profileData?.elevator_pitch_30s,
-                  defaultOpen: false,
-                  description: "A concise introduction highlighting your business and main benefits in 30 seconds."
-                },
-                {
-                  title: "Why SIB?",
-                  content: profileData?.why_sib,
-                  defaultOpen: false,
-                  description: "An opportunity to grow by connecting with the Sengunthar business community."
-                }
-              ]}
+              initialBioData={initialBioData}
             />
           </div>
         </section>

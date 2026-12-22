@@ -1,15 +1,16 @@
 import { useState, useMemo, useEffect } from 'react';
-import { 
-  Search, 
-  Download, 
-  RefreshCw, 
-  SlidersHorizontal, 
-  ArrowUpDown, 
-  ArrowUp, 
+import {
+  Search,
+  Download,
+  RefreshCw,
+  SlidersHorizontal,
+  ArrowUpDown,
+  ArrowUp,
   ArrowDown,
   Check,
   Calendar
 } from 'lucide-react';
+import { downloadCsv } from '../../utils/csv';
 
 const TABLE_COLUMNS = [
     { key: 'rank', label: 'Rank', sortable: true, width: 'w-16 sm:w-20 text-center' },
@@ -118,8 +119,9 @@ const MemberDetails= ({chapterId = null}) => {
             });
             
             if (!response.ok) throw new Error(`Error: ${response.status}`);
-            let data = await response.json();
-            data = data.map((item, i) => ({
+            const raw = await response.json();
+            const list = Array.isArray(raw) ? raw : [];
+            const data = list.map((item, i) => ({
                 ...item,
                 rank: i + 1,
                 businessMade: formatToCr(item.businessMade),
@@ -166,22 +168,12 @@ const MemberDetails= ({chapterId = null}) => {
 
     const handleExport = () => {
         try {
-            const csvHeader = TABLE_COLUMNS.filter(col => visibleColumns[col.key]).map(col => col.label).join(',');
-            const csvRows = filteredAndSortedData.map(row =>
-                TABLE_COLUMNS.filter(col => visibleColumns[col.key]).map(col => {
-                    const value = row[col.key];
-                    return typeof value === 'string' ? `"${value}"` : value;
-                }).join(',')
+            const visibleCols = TABLE_COLUMNS.filter(col => visibleColumns[col.key]);
+            const headers = visibleCols.map(col => col.label);
+            const rows = filteredAndSortedData.map(row =>
+                visibleCols.map(col => row[col.key] ?? '')
             );
-            const csv = [csvHeader, ...csvRows].join('\n');
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-            const link = document.createElement('a');
-            const url = URL.createObjectURL(blob);
-            link.setAttribute('href', url);
-            link.setAttribute('download', `member_analytics_${new Date().toISOString().split('T')[0]}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
+            downloadCsv(headers, rows, `member_analytics_${new Date().toISOString().split('T')[0]}.csv`);
             setSuccess('Data exported successfully');
             setTimeout(() => setSuccess(null), 2000);
         } catch (err) {

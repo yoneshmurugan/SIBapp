@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { HiX } from 'react-icons/hi';
+import { downloadCsv } from '../../utils/csv';
 
 const TABLE_COLUMNS = [
   { key: 'name', label: ' ↑↓ MEMBER NAME', sortable: true, width: 'flex-1 min-w-[150px]' },
@@ -35,7 +36,6 @@ const LowAttendanceAlert = () => {
         const data = await res.json();
         processAttendanceData(data);
       } catch (err) {
-        console.log(err);
         setError(err.message);
       } finally {
         setFetchLoading(false);
@@ -70,14 +70,17 @@ const LowAttendanceAlert = () => {
           }
         }
       });
-      const processedMembers = Object.values(userMap).map(user => ({
-        ...user,
-        attendance: user.totalMeetings > 0 ? Math.round((user.presentCount / user.totalMeetings) * 100) : 0,
-        trend: user.attendance < 75 ? 'down' : 'up',
-        lastPresent: user.lastPresentDate
-          ? new Date(user.lastPresentDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-          : 'N/A'
-      }));
+      const processedMembers = Object.values(userMap).map(user => {
+        const attendance = user.totalMeetings > 0 ? Math.round((user.presentCount / user.totalMeetings) * 100) : 0;
+        return {
+          ...user,
+          attendance,
+          trend: attendance < ATTENDANCE_THRESHOLD ? 'down' : 'up',
+          lastPresent: user.lastPresentDate
+            ? new Date(user.lastPresentDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+            : 'N/A'
+        };
+      });
       setMembers(processedMembers);
     } catch (err) {
       setError(err.message || 'Error processing attendance data');
@@ -148,7 +151,7 @@ const LowAttendanceAlert = () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               receiver: member.name,
-              header: `⚠️ Action Required: Low Attendance Alert`,
+              header: `Action Required: Low Attendance Alert`,
               content: `Hi ${member.name}, we've noticed your attendance is currently at ${member.attendance}%.\n\nYour presence is vital to the chapter's success! Please make sure to attend upcoming meetings to stay active and avoid any penalties. We hope to see you soon!`,
             })
           });
@@ -162,7 +165,6 @@ const LowAttendanceAlert = () => {
       setSuccess(`Alert sent to ${targetMembers.length} member(s)`);
       setTimeout(() => setSuccess(null), 2000);
     } catch (err) {
-        console.log(err);
       setError(err.message);
     } finally {
       setLoading(false);
@@ -185,7 +187,6 @@ const LowAttendanceAlert = () => {
       setModalData(Array.isArray(data) ? data : []);
       setShowModal(true);
     } catch (err) {
-        console.log(err);
       setError(err.message);
     } finally {
       setLoading(false);
@@ -199,21 +200,9 @@ const LowAttendanceAlert = () => {
   const handleExportList = () => {
     setLoading(true);
     try {
-      const csv = [
-        ['MEMBER NAME', 'ATTENDANCE %', 'LAST PRESENT DATE', 'CONTACT INFORMATION'].join(','),
-        ...filteredAndSortedData.map(row =>
-          [row.name, row.attendance, row.lastPresent, row.contact].map(v => `"${v}"`).join(',')
-        )
-      ].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(blob);
-      link.setAttribute('href', url);
-      link.setAttribute('download', `low-attendance-alert-${new Date().toISOString().split('T')[0]}.csv`);
-      link.style.visibility = 'hidden';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      const headers = ['MEMBER NAME', 'ATTENDANCE %', 'LAST PRESENT DATE', 'CONTACT INFORMATION'];
+      const rows = filteredAndSortedData.map(row => [row.name, row.attendance, row.lastPresent, row.contact]);
+      downloadCsv(headers, rows, `low-attendance-alert-${new Date().toISOString().split('T')[0]}.csv`);
       setSuccess('List exported successfully');
       setTimeout(() => setSuccess(null), 2000);
     } finally {
@@ -365,8 +354,8 @@ const LowAttendanceAlert = () => {
                             </button>
                             <button
                               onClick={() => {
-                                  const msg = `⚠️ Action Required: Low Attendance Alert\nHi ${row.name}, we've noticed your attendance is currently at ${row.attendance}%. 📉\n\nYour presence is vital to the chapter's success! Please make sure to attend upcoming meetings to stay active and avoid any penalties. We hope to see you soon! 🤝`;
-                                  window.open(`https://wa.me/${row.contact}?text=${encodeURIComponent(msg)}`, '_blank');
+                                  const msg = `Action Required: Low Attendance Alert\nHi ${row.name}, we've noticed your attendance is currently at ${row.attendance}%.\n\nYour presence is vital to the chapter's success! Please make sure to attend upcoming meetings to stay active and avoid any penalties. We hope to see you soon!`;
+                                  window.open(`https://wa.me/${row.contact}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
                               }}
                               disabled={loading}
                               className="flex-1 px-3 py-1 rounded text-xs font-semibold bg-green-500 hover:bg-green-600 text-white disabled:opacity-50 transition-colors"

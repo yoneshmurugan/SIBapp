@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Users, FileCheck, IndianRupee, MapPin, Globe, ChevronDown, Calendar } from 'lucide-react';
+import usePublicStats from '../../hooks/usePublicStats';
 
 // Utility: Auto-format numbers to Indian System (k, L, Cr)
 const formatIndianNumber = (num, isCurrency = false) => {
@@ -33,26 +34,8 @@ const timeRangeToQuery = {
 
 const Stats = () => {
     const [timeRange, setTimeRange] = useState('ytd');
-    const [stats, setStats] = useState(null);
-    const [loading, setLoading] = useState(false);
-
-    useEffect(() => {
-        const fetchStats = async () => {
-            setLoading(true);
-            let query = timeRangeToQuery[timeRange];
-            let url = `${import.meta.env.VITE_BACKEND_SERVER}/public/stats`;
-            if (query) url += `?time=${query}`;
-            try {
-                const res = await fetch(url);
-                const data = await res.json();
-                setStats(data);
-            } catch {
-                setStats(null);
-            }
-            setLoading(false);
-        };
-        fetchStats();
-    }, [timeRange]);
+    const query = timeRangeToQuery[timeRange] || '';
+    const { data: stats, loading } = usePublicStats(query);
 
     const statsConfig = [
         {

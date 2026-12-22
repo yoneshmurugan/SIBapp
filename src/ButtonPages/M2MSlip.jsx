@@ -1,10 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import CrossChapterSearch from "../Components/CrossSearch";
 import EntryField from "../Components/EntryField";
 import TextArea from "../Components/TextArea";
 import FilterButton from "../Members/Components/FilterButton";
 import { getDate } from '../utils/getDate.mjs';
-import { X, Users, MapPin, Camera, MessageSquare, Calendar, Loader2 } from "lucide-react";
+import { X, Users, MapPin, Camera, Image as ImageIcon, MessageSquare, Calendar, Loader2 } from "lucide-react";
 
 // --- Utility: Client-Side Image Compression ---
 const compressImage = (file, maxWidth = 1200, quality = 0.7) => {
@@ -71,11 +71,14 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
   const [error, setError] = useState(null);
   const [response, setResponse] = useState(null);
   const [member2Name, setMember2Name] = useState(prefillPartner);
-  const [username, setUsername] = useState("loading...");
+  const [username, setUsername] = useState("");
+  const [userReady, setUserReady] = useState(false);
   const [imageUrl, setImageUrl] = useState("");
   const [imageError, setImageError] = useState(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
+    const controller = new AbortController();
     let cancelled = false;
     (async () => {
       try {
@@ -85,20 +88,25 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
             method: "GET",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
+            signal: controller.signal,
           }
         );
         if (!res.ok) throw new Error("Failed to fetch user");
         const user = await res.json();
         if (!cancelled && user?.username) {
           setUsername(user.username);
+          setUserReady(true);
         }
       } catch (e) {
-        console.error(e);
-        setUsername("Unknown");
+        if (e.name !== "AbortError") {
+          console.error(e);
+          if (!cancelled) setUserReady(false);
+        }
       }
     })();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, []);
 
@@ -159,6 +167,9 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
   };
 
   const validateForm = () => {
+    if (!userReady || !username || username === "loading..." || username === "Unknown") {
+      return "Unable to verify your member account. Please wait or reopen the form.";
+    }
     if (!member2Name) return "Please select Member 2.";
     if (!chapterName) return "Please select a Chapter.";
     if (!date) return "Please select a date.";
@@ -169,6 +180,7 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
   };
 
   const handleSubmit = async () => {
+    if (submittingRef.current || loading) return;
     setError(null);
     setResponse(null);
 
@@ -190,6 +202,7 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
     };
 
     try {
+      submittingRef.current = true;
       setLoading(true);
       // 1. Submit slip first
       const res = await fetch(
@@ -236,20 +249,15 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
       } catch (notifErr) {
         console.error("Failed to send M2M notification:", notifErr);
       }
-      if (result?.errors ) {
-        const errMsg = result?.errors?.[0]
-          ? `${result?.errors?.[0].path} : ${result?.errors?.[0].msg}`
-          : (result?.message || "An error occurred.");
-        setError(errMsg);
-      } else {
-        setResponse("Slip submitted successfully!");
-        setTimeout(() => {
-          onClose();
-        }, 1000);
-      }
+
+      setResponse("Slip submitted successfully!");
+      setTimeout(() => {
+        onClose();
+      }, 1000);
     } catch (err) {
       setError(err.message || "Submission failed.");
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -286,7 +294,7 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
               <EntryField
-                placeholder={username}
+                placeholder={userReady ? username : "Loading..."}
                 label="Member 1 (You)"
                 readOnly={true}
                 type="text"
@@ -357,35 +365,45 @@ function ButtonPage({ onClose = () => {}, prefillPartner = "" }) {
               <Camera size={16} className="text-amber-500" />
               Proof of Meeting
             </h3>
-            <div className={`p-4 border-2 border-dashed rounded-xl transition-colors ${imageUploading ? "bg-amber-50 border-amber-300" : "border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50 hover:bg-amber-50/50 dark:hover:bg-gray-800/50"}`}>
-              <label className="block w-full cursor-pointer relative">
-                <span className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-2">
-                  Upload Photo *
-                </span>
-                
-                {imageUploading && (
-                  <div className="absolute inset-0 z-10 bg-white/50 dark:bg-black/50 flex items-center justify-center rounded-xl backdrop-blur-sm">
-                     <span className="flex items-center gap-2 text-amber-600 font-semibold text-sm">
-                       <Loader2 className="animate-spin" size={20} /> Optimizing & Uploading...
-                     </span>
-                  </div>
-                )}
+            <div className={`relative p-4 border-2 border-dashed rounded-xl transition-colors ${imageUploading ? "bg-amber-50 border-amber-300" : "border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/50 hover:bg-amber-50/50 dark:hover:bg-gray-800/50"}`}>
+              <span className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-3">
+                Upload Photo *
+              </span>
 
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="block w-full text-sm text-gray-500 dark:text-gray-400
-                    file:mr-4 file:py-2.5 file:px-4
-                    file:rounded-xl file:border-0
-                    file:text-sm file:font-semibold
-                    file:bg-amber-100 file:text-amber-700
-                    hover:file:bg-amber-200
-                    dark:file:bg-amber-900/30 dark:file:text-amber-400
-                    cursor-pointer disabled:opacity-50"
-                  disabled={loading || imageUploading}
-                  onChange={handleImageChange}
-                />
-              </label>
+              {imageUploading && (
+                <div className="absolute inset-0 z-10 bg-white/70 dark:bg-black/60 flex items-center justify-center rounded-xl backdrop-blur-sm">
+                  <span className="flex items-center gap-2 text-amber-600 font-semibold text-sm">
+                    <Loader2 className="animate-spin" size={20} /> Optimizing & Uploading...
+                  </span>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <label className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-300 font-semibold text-sm transition-colors cursor-pointer ${(loading || imageUploading) ? "opacity-50 pointer-events-none" : ""}`}>
+                  <Camera size={18} />
+                  <span>Take Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    disabled={loading || imageUploading}
+                    onChange={handleImageChange}
+                  />
+                </label>
+
+                <label className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 font-semibold text-sm transition-colors cursor-pointer ${(loading || imageUploading) ? "opacity-50 pointer-events-none" : ""}`}>
+                  <ImageIcon size={18} />
+                  <span>Gallery</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={loading || imageUploading}
+                    onChange={handleImageChange}
+                  />
+                </label>
+              </div>
               {imageUrl && (
                 <div className="mt-4 relative group w-fit">
                   <img src={imageUrl} alt="Meeting Proof" className="h-32 w-auto object-cover rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm" />

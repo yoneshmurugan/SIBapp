@@ -1,11 +1,8 @@
 import React from 'react'
-import useFetch from '../../hooks/useFetch'
+import usePublicStats from '../../hooks/usePublicStats'
 
 function Hero() {
-    const { data: stats } = useFetch(
-        `${import.meta.env.VITE_BACKEND_SERVER}/public/stats`,
-        { method: "GET", credentials: "include" }
-    );
+    const { data: stats } = usePublicStats();
 
     return (
         <div className="container" id="hero" style={{ padding: '30px 20px', background: 'linear-gradient(to bottom, rgba(251, 191, 36, 0.05), transparent)' }}>

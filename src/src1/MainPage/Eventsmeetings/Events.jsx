@@ -52,7 +52,10 @@ const EventsMeetingsPage = () => {
         const meetingsData = await meetingsRes.json();
         const eventsData = await eventsRes.json();
 
-        setData({ meetings: meetingsData, events: eventsData });
+        setData({
+          meetings: Array.isArray(meetingsData) ? meetingsData : [],
+          events: Array.isArray(eventsData) ? eventsData : [],
+        });
       } catch (err) {
         console.error("API Error:", err);
         setError(err.message);
@@ -68,11 +71,11 @@ const EventsMeetingsPage = () => {
   const { processedData, uniqueChapters, stats } = useMemo(() => {
     const { meetings, events } = data;
 
-    // 1. Normalize Data Structure
-    const normalizedMeetings = meetings.map(m => ({
+    // 1. Normalize Data Structure (deterministic fallback keys + valid dates)
+    const normalizedMeetings = (Array.isArray(meetings) ? meetings : []).map((m, idx) => ({
       ...m,
       _type: 'meeting',
-      _id: m._id || `m-${Math.random()}`,
+      _id: m._id || `m-${m.title || 'item'}-${m.meeting_date || idx}-${idx}`,
       _date: new Date(m.meeting_date),
       _title: m.title,
       _location: m.location,
@@ -80,10 +83,10 @@ const EventsMeetingsPage = () => {
       _status: m.meeting_status
     }));
 
-    const normalizedEvents = events.map(e => ({
+    const normalizedEvents = (Array.isArray(events) ? events : []).map((e, idx) => ({
       ...e,
       _type: 'event',
-      _id: e._id || `e-${Math.random()}`,
+      _id: e._id || `e-${e.event_title || 'item'}-${e.event_date || idx}-${idx}`,
       _date: new Date(e.event_date),
       _title: e.event_title,
       _location: e.location,
@@ -139,11 +142,13 @@ const EventsMeetingsPage = () => {
     return { processedData: combined, uniqueChapters: chapters, stats };
   }, [data, searchQuery, selectedChapter, viewType, typeFilter]);
 
-  // --- Utility Helper ---
+  // --- Utility Helper (IST timezone) ---
   const formatDate = (dateObj) => {
-    return dateObj.toLocaleDateString('en-US', { 
-      weekday: 'short', 
-      month: 'short', 
+    if (!(dateObj instanceof Date) || isNaN(dateObj.getTime())) return 'TBD';
+    return dateObj.toLocaleDateString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      weekday: 'short',
+      month: 'short',
       day: 'numeric',
       year: 'numeric'
     });
@@ -309,8 +314,8 @@ const EventsMeetingsPage = () => {
               const isEvent = item._type === 'event';
               const isPast = item._date < new Date();
               
-              // Dynamic Colors based on Type
-              const themeColor = isEvent ? 'red' : 'yellow';
+              // Dynamic Colors based on Type (static class strings for Tailwind v4)
+              const hoverTitleClass = isEvent ? 'group-hover:text-red-500' : 'group-hover:text-yellow-500';
               const borderColor = isDarkMode 
                 ? (isEvent ? 'group-hover:border-red-900/50' : 'group-hover:border-yellow-900/50')
                 : (isEvent ? 'group-hover:border-red-300' : 'group-hover:border-yellow-400');
@@ -344,7 +349,7 @@ const EventsMeetingsPage = () => {
                       )}
                     </div>
 
-                    <h3 className={`text-lg font-bold mb-2 line-clamp-2 leading-snug group-hover:text-${themeColor}-500 transition-colors`}>
+                    <h3 className={`text-lg font-bold mb-2 line-clamp-2 leading-snug ${hoverTitleClass} transition-colors`}>
                       {item._title}
                     </h3>
 
@@ -365,7 +370,7 @@ const EventsMeetingsPage = () => {
                   <div className={`px-5 py-4 border-t flex items-center justify-between ${isDarkMode ? 'bg-zinc-950/30 border-zinc-800' : 'bg-gray-50 border-gray-100'}`}>
                     <div className="flex flex-col">
                       <span className={`text-xs font-bold uppercase ${isDarkMode ? 'text-zinc-500' : 'text-zinc-400'}`}>
-                         {item._date.toLocaleString('en-US', { weekday: 'long' })}
+                         {!isNaN(item._date.getTime()) ? item._date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long' }) : ''}
                       </span>
                       <div className="flex items-center gap-2">
                         <Calendar size={14} className={isEvent ? 'text-red-500' : 'text-yellow-500'} />

@@ -5,7 +5,7 @@ import SelectButtons from "../Components/SelectButtons";
 import TextArea from "../Components/TextArea";
 import HeatScale from "../Components/HeatScale";
 import FilterButton from "../Members/Components/FilterButton";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { getDate } from "../utils/getDate.mjs";
 import { Handshake, X, User, FileText, Phone } from "lucide-react";
 import { sanitizeReferralData } from "../utils/slipsSanitization.mjs";
@@ -28,8 +28,9 @@ function ButtonPage({ onClose = () => { } }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [response, setResponse] = useState(null);
-  const [username, setUsername] = useState("loading...");
+  const [username, setUsername] = useState("");
   const [userData, setUserData] = useState(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (userData) {
@@ -39,6 +40,7 @@ function ButtonPage({ onClose = () => { } }) {
   }, [userData, referralType]);
 
   useEffect(() => {
+    const controller = new AbortController();
     let cancelled = false;
     (async () => {
       try {
@@ -48,25 +50,36 @@ function ButtonPage({ onClose = () => { } }) {
             method: "GET",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
+            signal: controller.signal,
           }
         );
+        if (!res.ok) return;
         const user = await res.json();
         if (!cancelled && user?.username) {
           setUsername(user.username);
           setFrom(user.username);
         }
       } catch (e) {
-        console.log(e)
+        if (e.name !== "AbortError") {
+          console.error(e);
+        }
       }
     })();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, []);
 
   const handler = async () => {
+    if (submittingRef.current || loading) return;
     setError(null);
     setResponse(null);
+
+    if (!from || from === "loading...") {
+      setError("Unable to verify your member account. Please wait or reopen the form.");
+      return;
+    }
 
     let data = {
       referrer_username: from,
@@ -96,6 +109,7 @@ function ButtonPage({ onClose = () => { } }) {
     }
 
     try {
+      submittingRef.current = true;
       setLoading(true);
 
       // 1. Submit slip first to ensure validation and persistence succeed
@@ -150,25 +164,18 @@ function ButtonPage({ onClose = () => { } }) {
         console.error("Failed to send referral notification:", notifErr);
       }
 
-      if (result?.errors || result?.message === "error" || result?.error) {
-        const errMsg =
-          result?.errors?.[0]
-            ? `${result?.errors?.[0].path} : ${result?.errors?.[0].msg}`
-            : result?.message || result?.error || "An error occurred.";
-        setError(String(errMsg));
-      } else {
-        const okText =
-          typeof result === "string"
-            ? result
-            : result?.message || "Referral created successfully.";
-        setResponse(okText);
-        setTimeout(() => {
-          onClose();
-        }, 500);
-      }
+      const okText =
+        typeof result === "string"
+          ? result
+          : result?.message || "Referral created successfully.";
+      setResponse(okText);
+      setTimeout(() => {
+        onClose();
+      }, 500);
     } catch (err) {
       setError(err?.message || "Network error.");
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -290,7 +297,7 @@ function ButtonPage({ onClose = () => { } }) {
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
               <EntryField
-                type="text"
+                type="tel"
                 placeholder="Phone Number"
                 label="Telephone *"
                 value={phone}

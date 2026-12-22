@@ -65,6 +65,10 @@ const Chip = ({
   const [showDropdown, setShowDropdown] = useState(false);
   const wrapperRef = useRef(null);
 
+  useEffect(() => {
+    setInputValue(children);
+  }, [children]);
+
   const filteredOptions = BUSINESS_VERTICALS.filter((v) =>
     v.toLowerCase().includes((inputValue || "").toLowerCase())
   );
@@ -132,6 +136,7 @@ const Chip = ({
       )}
       {editable && onDelete && (
         <button
+          type="button"
           onClick={onDelete}
           className="ml-2 text-red-400 hover:text-red-600 transition-colors bg-red-50 dark:bg-red-900/20 rounded-full w-4 h-4 flex items-center justify-center leading-none"
         >

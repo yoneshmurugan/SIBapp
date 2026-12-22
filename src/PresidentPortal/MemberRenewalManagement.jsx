@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { HiArrowUp, HiArrowDown, HiCheck, HiX } from "react-icons/hi";
 import { Bell, Smartphone, Send } from "lucide-react";
+import { downloadCsv } from "../utils/csv";
 
 // MemberCard with Selection Checkbox
 const MemberCard = ({ member, onSendReminder, loading, onrenewuser, selected, onToggleSelect, notifyInApp, notifyPush }) => (
@@ -58,7 +59,7 @@ const MemberCard = ({ member, onSendReminder, loading, onrenewuser, selected, on
         <button
           onClick={() => {
             const msg = `Action Required: Membership Renewal\nHi ${member.name}!\n\nYour SIB membership in the ${member.chapter} chapter is up for renewal on ${member.dueDate}.\n\nDon't lose out on your exclusive network and benefits. Please complete your renewal soon to stay active!`;
-            window.open(`https://wa.me/${member.phone}?text=${encodeURIComponent(msg)}`, '_blank');
+            window.open(`https://wa.me/${member.phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
           }}
           className="px-4 py-2 rounded-lg font-medium text-sm border border-green-500 bg-green-500 text-white hover:bg-green-600 transition-colors duration-200 flex-grow sm:flex-grow-0"
         >
@@ -167,7 +168,8 @@ const MemberRenewalManagement = ({ refreshTrigger }) => {
         const errorData = await res.json();
         throw new Error(errorData.error || "Failed to load memberships");
       }
-      const list = await res.json();
+      const rawList = await res.json();
+      const list = Array.isArray(rawList) ? rawList : [];
       setMembers(list.map(m => ({
         id: m._id,
         name: m.user?.username || "Unknown",
@@ -418,8 +420,13 @@ const MemberRenewalManagement = ({ refreshTrigger }) => {
           body: JSON.stringify(payload)
         }
       );
-      
-      // Notify (Only for single renewal based on existing code)
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to renew membership");
+      }
+
+      // Notify only after renewal succeeds
       await fetch(
         `${import.meta.env.VITE_BACKEND_SERVER}/notification/createnotificationwithoutsender`,
         {
@@ -428,16 +435,12 @@ const MemberRenewalManagement = ({ refreshTrigger }) => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             receiver: memberToRenew.name,
-            header: `🎉 Membership Renewal Successful!`,
+            header: `Membership Renewal Successful`,
             content: `Hi ${memberToRenew.name}, great news!\n\nYour membership in ${memberToRenew.chapter} has been successfully renewed! Your new due date is ${renewDate}.\n\nThank you for being a valued member of the SIB family!`
           })
         }
-      );
+      ).catch(() => {});
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to renew membership");
-      }
       setSuccess(`Membership renewed for ${memberToRenew.name}`);
       fetchMembers(); // Refresh list to show updated dates
     }
@@ -587,22 +590,9 @@ const MemberRenewalManagement = ({ refreshTrigger }) => {
         return;
       }
 
-      const csvContent = [
-        ["Name", "Email", "Due Date", "Status", "Chapter"],
-        ...visibleMembers.map((m) => [m.name, m.email, m.dueDate, m.status, m.chapter]),
-      ]
-        .map((row) => row.map(cell => `"${cell}"`).join(","))
-        .join("\n");
-
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.setAttribute("href", url);
-      link.setAttribute("download", `member_renewals_${new Date().toISOString().split('T')[0]}.csv`);
-      link.style.visibility = "hidden";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      const headers = ["Name", "Email", "Due Date", "Status", "Chapter"];
+      const rows = visibleMembers.map((m) => [m.name, m.email, m.dueDate, m.status, m.chapter]);
+      downloadCsv(headers, rows, `member_renewals_${new Date().toISOString().split('T')[0]}.csv`);
 
       setSuccess("Export completed successfully");
       setTimeout(() => setSuccess(null), 3000);

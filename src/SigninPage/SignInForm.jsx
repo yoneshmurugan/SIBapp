@@ -10,6 +10,8 @@ import { Loader2, Mail, Phone } from "lucide-react";
 import { getAuth, signInWithEmailAndPassword } from "firebase/auth";
 import { app } from "../firebase";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { clearAuthStorage } from "../utils/authCleanup";
 
 export default function SignInForm() {
   const [loginMode, setLoginMode] = useState("phone");
@@ -20,6 +22,7 @@ export default function SignInForm() {
 
   const auth = getAuth(app);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const handleModeSwitch = (nextMode) => {
     if (nextMode === loginMode) return;
@@ -98,7 +101,9 @@ export default function SignInForm() {
         throw new Error(data.error || "Login failed");
       }
 
-      // 4. Save credentials locally for biometric access
+      // 4. Clear stale cached header/query data from any prior user & save biometric credentials
+      await clearAuthStorage();
+      queryClient.clear();
       await saveCredentialsForBiometric(rawIdentifier.trim(), password);
 
       if (user_id && data.isadmin === true) {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import CrossChapterSearch from "../Components/CrossSearch";
 import EntryField from "../Components/EntryField";
 import RadioButtons from "../Components/RadioButtons";
@@ -18,7 +18,8 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [response, setResponse] = useState(null);
-  const [chapterName, setChapterName] = useState("loading..");
+  const [chapterName, setChapterName] = useState("");
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (prefillTo) setTo(prefillTo);
@@ -26,6 +27,7 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
   }, [prefillTo, prefillComments]);
 
   useEffect(() => {
+    const controller = new AbortController();
     let cancelled = false;
     (async () => {
       try {
@@ -35,22 +37,28 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
             method: "GET",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
+            signal: controller.signal,
           }
         );
+        if (!res.ok) return;
         const data = await res.json();
         if (!cancelled && data?.chapterName) {
           setChapterName(data.chapterName);
         }
       } catch (e) {
-        console.log(e)
+        if (e.name !== "AbortError") {
+          console.error(e);
+        }
       }
     })();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, []);
 
   const handleSubmit = async () => {
+    if (submittingRef.current || loading) return;
     setError(null);
     setResponse(null);
 
@@ -59,7 +67,7 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
       return;
     }
     const amt = Number(amount);
-    if (!amount || Number.isNaN(amt) || amt <= 0) {
+    if (!amount || !Number.isFinite(amt) || amt <= 0) {
       setError("Please enter a valid positive amount.");
       return;
     }
@@ -79,6 +87,7 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
     };
 
     try {
+      submittingRef.current = true;
       setLoading(true);
 
       // 1. Submit TYB slip first
@@ -138,24 +147,18 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
         console.error("Failed to send TYB notification:", notifErr);
       }
 
-      if (result?.errors || result?.message === "error" || result?.error) {
-        const errMsg = result?.errors?.[0]
-          ? `${result?.errors?.[0].path} : ${result?.errors?.[0].msg}`
-          : (result?.message || result?.error || "An error occurred.");
-        setError(String(errMsg));
-      } else {
-        const okText =
-          typeof result === "string"
-            ? result
-            : result?.message || "TYB submitted successfully.";
-        setResponse(String(okText));
-        setTimeout(() => {
-          onClose();
-        }, 500);
-      }
+      const okText =
+        typeof result === "string"
+          ? result
+          : result?.message || "TYB submitted successfully.";
+      setResponse(String(okText));
+      setTimeout(() => {
+        onClose();
+      }, 500);
     } catch (err) {
       setError(err?.message ? String(err.message) : "Network error.");
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -192,7 +195,7 @@ function ButtonPage({ onClose = () => { }, prefillTo = '', prefillComments = '',
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                <EntryField
                 type="text"
-                placeholder={chapterName || "Chapter"}
+                placeholder={chapterName || "Loading..."}
                 label="Chapter"
                 value={chapterName}
                 readOnly={true}

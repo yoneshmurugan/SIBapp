@@ -90,8 +90,10 @@ const TYFTBSlipModal = ({
   };
 
   const formatCurrency = (amount) => {
-    if (!amount) return '₹0.00';
-    const num = parseFloat(amount);
+    if (amount === null || amount === undefined || amount === '') return '₹0.00';
+    const raw = typeof amount === 'object' ? amount.$numberDecimal : amount;
+    const num = parseFloat(raw);
+    if (!Number.isFinite(num)) return '₹0.00';
     return '₹' + num.toLocaleString('en-IN', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2

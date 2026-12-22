@@ -56,28 +56,32 @@ function Members() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal) => {
     setLoading(true);
     setError(null);
     try {
       const query = getQueryString(filters);
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_SERVER}/profile/getallprofiles${query}`,
-        { method: "GET", credentials: "include" }
+        { method: "GET", credentials: "include", signal }
       );
       if (!response.ok) throw new Error("Failed to fetch profiles");
       const result = await response.json();
-      setData(result);
+      setData(Array.isArray(result) ? result : []);
     } catch (err) {
-      setError(err.message || "Error fetching data");
-      setData([]);
+      if (err.name !== "AbortError") {
+        setError(err.message || "Error fetching data");
+        setData([]);
+      }
     } finally {
       setLoading(false);
     }
   }, [filters.region, filters.chapter, filters.vertical, filters.myChapterOnly, filters.search]);
 
   useEffect(() => {
-    fetchData();
+    const controller = new AbortController();
+    fetchData(controller.signal);
+    return () => controller.abort();
   }, [fetchData]);
 
   // Frontend Filtering and Sorting

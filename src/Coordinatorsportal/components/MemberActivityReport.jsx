@@ -45,7 +45,7 @@ function MemberActivityReport({ onBack }) {
             const activities = await activitiesRes.json();
             const meetingsData = await meetingsRes.json();
 
-            const processedMembers = (activities || []).map((member) => ({
+            const processedMembers = (Array.isArray(activities) ? activities : []).map((member) => ({
                 ...member,
                 approvalStatus: 'PENDING',
                 attendance: 'Present',
@@ -56,7 +56,7 @@ function MemberActivityReport({ onBack }) {
             }));
 
             setMemberData(processedMembers);
-            setMeetings(meetingsData || []);
+            setMeetings(Array.isArray(meetingsData) ? meetingsData : []);
         } catch (err) {
             setError(err.message);
         } finally {
@@ -129,7 +129,7 @@ function MemberActivityReport({ onBack }) {
         try {
             const notificationData = {
                 receiverList: memberIds,
-                header: `✅ Activity Report Approved!`,
+                header: `Activity Report Approved`,
                 content: `Great news! Your recent meeting and business activity data has been officially verified and approved by the coordinator. Keep building those connections!`,
             };
 

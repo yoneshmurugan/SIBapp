@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      staleTime: 5 * 60 * 1000,
       refetchOnWindowFocus: false,
       retry: 1,
     },
@@ -87,17 +88,19 @@ window.fetch = async (input, init) => {
     }
   }
 
-  // 3. GET THE TOKEN FROM NATIVE STORAGE
-  const { value: token } = await Preferences.get({ key: 'sib_session_token' });
+  const method = (newInit.method || (typeof input !== 'string' && input?.method) || 'GET').toUpperCase();
+  const isPublicGet = method === 'GET' && url.includes('/public/');
 
-  if (token && token !== "undefined" && token !== "null") {
-    plainHeaders['Authorization'] = `Bearer ${token}`;
+  // 3. Attach native session token and credentials for authenticated backend requests only
+  if (!isPublicGet) {
+    const { value: token } = await Preferences.get({ key: 'sib_session_token' });
+    if (token && token !== "undefined" && token !== "null") {
+      plainHeaders['Authorization'] = `Bearer ${token}`;
+    }
+    newInit.credentials = 'include';
   }
 
   newInit.headers = plainHeaders;
-  newInit.credentials = 'include';
-
-  console.log("🚨 TRAP 2 (SAFE): Sending Headers ->", plainHeaders);
 
   return originalFetch(url, newInit);
 };

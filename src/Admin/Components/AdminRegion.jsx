@@ -72,8 +72,10 @@ export default function RegionChapterManager() {
         if (!regionsRes.ok || !chaptersRes.ok) {
           throw new Error("Failed to fetch regions or chapters.");
         }
-        const regionsData = await regionsRes.json();
-        const chaptersData = await chaptersRes.json();
+        const regionsRaw = await regionsRes.json();
+        const chaptersRaw = await chaptersRes.json();
+        const regionsData = Array.isArray(regionsRaw) ? regionsRaw : [];
+        const chaptersData = Array.isArray(chaptersRaw) ? chaptersRaw : [];
 
         const regionMap = {};
         regionsData.forEach(region => {
@@ -367,9 +369,10 @@ export default function RegionChapterManager() {
         if (!editingId) {
           setExpandedRegions(prev => ({ ...prev, [activeRegionId]: true }));
         }
-        setLoading(false);
       } catch (err) {
         setError(err.message || "Error creating chapter.");
+      } finally {
+        setLoading(false);
       }
     }
   };

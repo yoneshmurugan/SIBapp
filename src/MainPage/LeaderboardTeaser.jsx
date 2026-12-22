@@ -6,10 +6,13 @@ import useFetch from '../hooks/useFetch';
 
 export default function LeaderboardTeaser() {
   const currentMonth = new Date().toLocaleString('default', { month: 'long' });
-  const { data: leaderboard, loading } = useFetch(
+  const { data: leaderboard, loading, error, refetch } = useFetch(
     `${import.meta.env.VITE_BACKEND_SERVER}/gamification/leaderboard`,
     { method: "GET", credentials: "include" }
   );
+  const activeLeaderboard = Array.isArray(leaderboard)
+    ? leaderboard.filter(u => u && u.points > 0)
+    : [];
   return (
     <div className="w-full bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm overflow-hidden flex flex-col">
       
@@ -38,13 +41,24 @@ export default function LeaderboardTeaser() {
           <div className="w-full h-full flex items-center justify-center">
             <Loader2 className="animate-spin text-amber-500" size={32} />
           </div>
-        ) : (leaderboard || []).filter(u => u.points > 0).length === 0 ? (
+        ) : error ? (
+          <div className="w-full h-full flex flex-col items-center justify-center text-center p-4 gap-2">
+            <p className="text-sm font-bold text-red-500">Failed to load leaderboard</p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="px-3 py-1.5 rounded-lg bg-amber-500 text-gray-950 text-xs font-bold hover:bg-amber-400 transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        ) : activeLeaderboard.length === 0 ? (
           <div className="w-full h-full flex flex-col items-center justify-center text-center p-4">
             <p className="text-sm font-bold text-gray-500 dark:text-gray-400">The month just started!</p>
             <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">No points earned yet.</p>
           </div>
         ) : (
-          (leaderboard || []).filter(u => u.points > 0).slice(0, 3).map((user) => (
+          activeLeaderboard.slice(0, 3).map((user) => (
             <div key={user.id} className="flex items-center gap-3 group cursor-pointer">
             {/* Rank Badge */}
             <div className={clsx(

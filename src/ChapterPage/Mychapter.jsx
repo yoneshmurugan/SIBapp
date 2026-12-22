@@ -11,9 +11,8 @@ function Meetings() {
 
   const [state, setState] = useState({ dropdown: dropdown[0] });
 
-  const update = (patch) => {
-    const next = { ...state, ...patch };
-    setState(next);
+  const update = (value) => {
+    setState(prev => ({ ...prev, dropdown: value }));
   };
 
   const item = [

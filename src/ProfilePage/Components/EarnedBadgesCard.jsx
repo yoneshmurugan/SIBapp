@@ -10,7 +10,7 @@ export default function EarnedBadgesCard() {
   );
 
   const badges = useMemo(() => {
-    if (!userBadgesData || userBadgesData.error) return [];
+    if (!Array.isArray(userBadgesData)) return [];
     return userBadgesData;
   }, [userBadgesData]);
 
@@ -82,7 +82,7 @@ export default function EarnedBadgesCard() {
               : new Date(badge.awarded_at).toLocaleString('default', { month: 'short', year: 'numeric' }).toUpperCase();
 
             return (
-              <div key={index} className="flex items-center justify-between p-3 rounded-lg border border-gray-100 hover:bg-gray-50 transition-colors">
+              <div key={`${badge.badge_type}-${badge.month || ''}-${badge.year || ''}-${index}`} className="flex items-center justify-between p-3 rounded-lg border border-gray-100 hover:bg-gray-50 transition-colors">
                 <div className="flex items-center gap-3">
                   <div className={clsx("w-10 h-10 rounded-full flex items-center justify-center border", colors)}>
                     {icon}

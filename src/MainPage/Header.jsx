@@ -24,7 +24,11 @@ const ShimmerAvatar = () => (
   <div className="h-9 w-9 bg-gray-200 dark:bg-gray-800 rounded-full animate-pulse"></div>
 );
 
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
 const usePersistentFetch = (url, storageKey) => {
+  const tsKey = `${storageKey}_ts`;
+
   const [state, setState] = useState(() => {
     try {
       const cached = localStorage.getItem(storageKey);
@@ -39,30 +43,54 @@ const usePersistentFetch = (url, storageKey) => {
 
   useEffect(() => {
     let isMounted = true;
+    const controller = new AbortController();
+
+    try {
+      const ts = Number(localStorage.getItem(tsKey) || 0);
+      const cached = localStorage.getItem(storageKey);
+      if (cached && ts > 0 && Date.now() - ts < CACHE_TTL_MS) {
+        return () => controller.abort();
+      }
+    } catch {
+      // Proceed to fetch if localStorage is unavailable
+    }
+
     const fetchData = async () => {
       try {
-        const response = await fetch(url, { method: "GET", credentials: "include" });
+        const response = await fetch(url, {
+          method: "GET",
+          credentials: "include",
+          signal: controller.signal,
+        });
         if (!response.ok) throw new Error(`Error: ${response.status}`);
         const result = await response.json();
         if (isMounted) {
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(result));
+            localStorage.setItem(tsKey, String(Date.now()));
+          } catch {
+            // Ignore storage quota or private mode errors
+          }
           setState(prev => {
             const isDataDifferent = JSON.stringify(prev.data) !== JSON.stringify(result);
             if (isDataDifferent || prev.loading || prev.error) {
-               localStorage.setItem(storageKey, JSON.stringify(result));
-               return { data: result, loading: false, error: null };
+              return { data: result, loading: false, error: null };
             }
             return prev;
           });
         }
       } catch (err) {
-        if (isMounted) {
+        if (isMounted && err.name !== 'AbortError') {
           setState(prev => ({ ...prev, error: prev.data ? null : err, loading: false }));
         }
       }
     };
     fetchData();
-    return () => { isMounted = false; };
-  }, [url, storageKey]);
+    return () => {
+      isMounted = false;
+      controller.abort();
+    };
+  }, [url, storageKey, tsKey]);
 
   return state;
 };

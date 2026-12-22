@@ -101,10 +101,22 @@ function Main({
   onChange, onClear
 }) {
   const debounceTimeout = useRef(null);
+  const isComposingRef = useRef(false);
+  const [inputValue, setInputValue] = useState(search || "");
   const [currentPage, setCurrentPage] = useState(1);
   const totalPages = Math.ceil(data.length / ITEMS_PER_PAGE);
 
   const sorts = ["Name A-Z", "Name Z-A", "Chapter", "Region"];
+
+  useEffect(() => {
+    setInputValue(search || "");
+  }, [search]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+    };
+  }, []);
 
   useEffect(() => {
     onChange({ region, chapter, vertical, sort, search });
@@ -123,13 +135,22 @@ function Main({
   }, [totalPages, currentPage]);
 
   const clearAllFilters = () => {
+    if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+    setInputValue("");
     onClear({ region: "All Regions", chapter: "All Chapters", vertical: "All Verticals", sort: "Name A-Z", search: "" });
+  };
+
+  const scheduleSearch = (value) => {
+    if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+    debounceTimeout.current = setTimeout(() => setSearch(value), 300);
   };
 
   const handleSearchChange = (e) => {
     const value = e.target.value;
-    if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
-    debounceTimeout.current = setTimeout(() => setSearch(value), 300);
+    setInputValue(value);
+    if (!isComposingRef.current) {
+      scheduleSearch(value);
+    }
   };
 
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -171,11 +192,24 @@ function Main({
             type="text"
             placeholder="Search directory..."
             className="w-full pl-11 pr-10 py-3.5 bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl text-[14px] font-medium focus:ring-2 focus:ring-amber-500/20 transition-all dark:text-white shadow-sm"
-            defaultValue={search}
+            value={inputValue}
             onChange={handleSearchChange}
+            onCompositionStart={() => { isComposingRef.current = true; }}
+            onCompositionEnd={(e) => {
+              isComposingRef.current = false;
+              scheduleSearch(e.currentTarget.value);
+            }}
           />
-          {search && (
-            <button onClick={() => setSearch("")} className="absolute right-4 top-1/2 -translate-y-1/2 p-1.5 hover:bg-gray-100 rounded-full">
+          {inputValue && (
+            <button
+              type="button"
+              onClick={() => {
+                if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
+                setInputValue("");
+                setSearch("");
+              }}
+              className="absolute right-4 top-1/2 -translate-y-1/2 p-1.5 hover:bg-gray-100 rounded-full"
+            >
               <X className="w-3.5 h-3.5 text-gray-400" />
             </button>
           )}

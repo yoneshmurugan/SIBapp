@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Users, FileCheck, IndianRupee, Handshake, ChevronDown, Calendar } from 'lucide-react';
+import usePublicStats from '../../hooks/usePublicStats';
 
 // Utility: Auto-format numbers to Indian System (k, L, Cr)
 const formatIndianNumber = (num, isCurrency = false) => {
@@ -33,28 +34,35 @@ const timeRangeToQuery = {
 
 const ChapterStat = ({ chapterid = null }) => {
     const [timeRange, setTimeRange] = useState('ytd');
-    const [stats, setStats] = useState(null);
-    const [loading, setLoading] = useState(false);
+    const [chapterStats, setChapterStats] = useState(null);
+    const [chapterLoading, setChapterLoading] = useState(false);
+    const query = timeRangeToQuery[timeRange] || '';
+    const { data: publicStats, loading: publicLoading } = usePublicStats(chapterid ? '' : query);
 
     useEffect(() => {
+        if (!chapterid) return;
+        const controller = new AbortController();
         const fetchStats = async () => {
-            setLoading(true);
-            let query = timeRangeToQuery[timeRange];
-            let url = chapterid
-                ? `${import.meta.env.VITE_BACKEND_SERVER}/admin/chapter-performance/${chapterid}`
-                : `${import.meta.env.VITE_BACKEND_SERVER}/public/stats`;
-            if (query) url += `?time=${query}`;
+            setChapterLoading(true);
+            let url = `${import.meta.env.VITE_BACKEND_SERVER}/admin/chapter-performance/${encodeURIComponent(chapterid)}`;
+            if (query) url += `?time=${encodeURIComponent(query)}`;
             try {
-                const res = await fetch(url, { credentials: 'include' });
+                const res = await fetch(url, { credentials: 'include', signal: controller.signal });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const data = await res.json();
-                setStats(data);
-            } catch {
-                setStats(null);
+                setChapterStats(data);
+            } catch (err) {
+                if (err.name !== 'AbortError') setChapterStats(null);
+            } finally {
+                setChapterLoading(false);
             }
-            setLoading(false);
         };
         fetchStats();
-    }, [timeRange, chapterid]);
+        return () => controller.abort();
+    }, [query, chapterid]);
+
+    const stats = chapterid ? chapterStats : publicStats;
+    const loading = chapterid ? chapterLoading : publicLoading;
 
     const statsConfig = [
         {

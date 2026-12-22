@@ -42,30 +42,36 @@ function Members() {
   const { data: chapternamesRaw } = useFetch(`${import.meta.env.VITE_BACKEND_SERVER}/public/getallchapternames`);
   const { data: regionnamesRaw } = useFetch(`${import.meta.env.VITE_BACKEND_SERVER}/public/getallregions`);
 
-  const verticalnames = verticalnamesRaw || [];
-  const chapternames = chapternamesRaw || [];
-  const regionnames = regionnamesRaw || [];
+  const verticalnames = Array.isArray(verticalnamesRaw) ? verticalnamesRaw : [];
+  const chapternames = Array.isArray(chapternamesRaw) ? chapternamesRaw : [];
+  const regionnames = Array.isArray(regionnamesRaw) ? regionnamesRaw : [];
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal) => {
     setLoading(true);
+    setError(null);
     try {
       const query = getQueryString(filters);
       const response = await fetch(
         `${import.meta.env.VITE_BACKEND_SERVER}/public/getallprofiles${query}`,
-        { method: "GET", credentials: "include" }
+        { method: "GET", signal }
       );
       if (!response.ok) throw new Error("Failed to load directory");
       const result = await response.json();
-      setData(result);
+      setData(Array.isArray(result) ? result : []);
     } catch (err) {
-      setError(err.message);
+      if (err.name !== "AbortError") {
+        setError(err.message);
+        setData([]);
+      }
     } finally {
       setLoading(false);
     }
   }, [filters.region, filters.chapter, filters.vertical, filters.search]);
 
   useEffect(() => {
-    fetchData();
+    const controller = new AbortController();
+    fetchData(controller.signal);
+    return () => controller.abort();
   }, [fetchData]);
 
   // PERFORMANCE: Use useMemo for filtering and sorting

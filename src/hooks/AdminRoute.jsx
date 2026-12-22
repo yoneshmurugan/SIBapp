@@ -1,12 +1,9 @@
-import { useEffect, useState } from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import useFetch from "../hooks/useFetch";
 import SessionLoadingScreen from "../Components/SessionLoadingScreen";
 
 export default function AdminRoute() {
-  const [isValid, setIsValid] = useState(null);
-
-  const { data: access, loading } = useFetch(
+  const { data: access, loading, error } = useFetch(
     `${import.meta.env.VITE_BACKEND_SERVER}/dashboard/isadmin`,
     {
       method: "GET",
@@ -14,13 +11,7 @@ export default function AdminRoute() {
     }
   );
 
-  useEffect(() => {
-    if (typeof access?.hasaccess === "boolean") {
-      setIsValid(access.hasaccess);
-    }
-  }, [access]);
-
-  if (isValid === null || loading) {
+  if (loading) {
     return (
       <SessionLoadingScreen
         title="Administration Console"
@@ -30,5 +21,9 @@ export default function AdminRoute() {
     );
   }
 
-  return isValid ? <Outlet /> : <Navigate to="/noteligible" replace />;
+  if (error) {
+    return <Navigate to={error.includes("401") ? "/signin" : "/noteligible"} replace />;
+  }
+
+  return access?.hasaccess === true ? <Outlet /> : <Navigate to="/noteligible" replace />;
 }

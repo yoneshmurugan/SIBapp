@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { getAuth, signInWithEmailAndPassword, updatePassword as updateFirebasePassword } from "firebase/auth";
 import { app } from "../../firebase.mjs";
+import { deleteBiometricCredentials } from "../../SigninPage/services/biometricService";
 
 function getFriendlyAuthError(err, fallbackMsg) {
   if (!err) return fallbackMsg || "Failed to update password. Please try again.";
@@ -179,6 +180,7 @@ export default function SecurityPanel() {
       const data = await res.json();
 
       if (res.ok) {
+        await deleteBiometricCredentials().catch(() => {});
         setSuccessMessage("Password updated successfully! You can now use your new password next time you sign in.");
         setValues((v) => ({ ...v, oldPassword: "", newPassword: "", confirmNewPassword: "" }));
         setLoading(false);
@@ -231,6 +233,7 @@ export default function SecurityPanel() {
       }
 
       await updateFirebasePassword(userCredential.user, values.newPassword);
+      await deleteBiometricCredentials().catch(() => {});
       setSuccessMessage("Password updated successfully via secure fallback!");
       setValues((v) => ({ ...v, oldPassword: "", newPassword: "", confirmNewPassword: "" }));
       setErrorMessage("");

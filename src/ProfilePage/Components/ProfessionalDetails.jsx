@@ -8,8 +8,17 @@ const COLORS = [
   "bg-yellow-100 text-yellow-800 ring-yellow-200 dark:bg-yellow-900/30 dark:text-yellow-200 dark:ring-yellow-700/50",
 ];
 
+const getDeterministicColor = (text = "") => {
+  const str = String(text);
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+  }
+  return COLORS[hash % COLORS.length];
+};
+
 const VerticalChip = ({ children }) => {
-  const [color] = useState(COLORS[Math.floor(Math.random() * COLORS.length)]);
+  const color = getDeterministicColor(children);
   return (
     <div
       className={`rounded-md px-3 py-2 text-center text-sm font-semibold ring-1 ring-inset ${color}`}
@@ -164,8 +173,10 @@ const ProfessionalDetailsCard = ({
   const [response, setResponse] = useState("");
 
   useEffect(() => {
-    setData(initialData);
-  }, [datagiven]);
+    if (!isEditing) {
+      setData(initialData);
+    }
+  }, [datagiven, isEditing]);
 
   const updateCompanyName = (value) => setData({ ...data, company_name: value });
   const updateWeblink = (value) => setData({ ...data, website: value });
@@ -277,14 +288,14 @@ const ProfessionalDetailsCard = ({
             {data.vertical_ids.map((v, i) =>
               isEditing ? (
                 <Chip
-                  key={i}
+                  key={`edit-v-${i}`}
                   editable
                   onChange={val => updateVertical(i, val)}
                   onDelete={() => deleteVertical(i)}
                   isvertical={true}
                 >{v}</Chip>
               ) : (
-                <VerticalChip key={i}>{v}</VerticalChip>
+                <VerticalChip key={v || `v-${i}`}>{v}</VerticalChip>
               )
             )}
             {isEditing && (

@@ -2,7 +2,7 @@ import Header from "../MainPage/Header";
 import FullActivity from "./FullActivity";
 import Hero from "./Hero";
 import Stats from "./Stats";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getDate } from '../utils/getDate.mjs';
 import Loader from '../Members/Components/Loader';
@@ -95,51 +95,66 @@ function MyActivity() {
     return formatted;
   };
 
+  const fetchStats = useCallback(async (signal) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams({ filter: value, startDate, endDate });
+      const response = await fetch(
+        `${import.meta.env.VITE_BACKEND_SERVER}/activity/getactivity?${params}`,
+        { method: "GET", credentials: "include", signal }
+      );
+      if (!response.ok) throw new Error(`Error: ${response.status}`);
+      setStatdata(await response.json());
+    } catch (err) {
+      if (err.name !== "AbortError") {
+        setError(err.message);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [value, startDate, endDate]);
+
+  const fetchFullActivityData = useCallback(async (signal) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams({ type: value, startDate, endDate });
+      const response = await fetch(
+        `${import.meta.env.VITE_BACKEND_SERVER}/activity/getactivity-details?${params}`,
+        { method: "GET", credentials: "include", signal }
+      );
+      if (!response.ok) throw new Error(`Error: ${response.status}`);
+      const apiData = await response.json();
+      setFullactivitydata(formatActivityData(apiData?.data || {}));
+    } catch (err) {
+      if (err.name !== "AbortError") {
+        setError(err.message);
+        setFullactivitydata([]);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [value, startDate, endDate]);
+
   // Fetch summary stats
   useEffect(() => {
-    async function fetchData() {
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({ filter: value, startDate, endDate });
-        const response = await fetch(
-          `${import.meta.env.VITE_BACKEND_SERVER}/activity/getactivity?${params}`,
-          { method: "GET", credentials: "include" }
-        );
-        if (!response.ok) throw new Error(`Error: ${response.status}`);
-        setStatdata(await response.json());
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, [value, startDate, endDate]);
+    const controller = new AbortController();
+    fetchStats(controller.signal);
+    return () => controller.abort();
+  }, [fetchStats]);
 
   // Fetch full detail records
   useEffect(() => {
-    async function fetchFullActivityData() {
-      setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({ type: value, startDate, endDate });
-        const response = await fetch(
-          `${import.meta.env.VITE_BACKEND_SERVER}/activity/getactivity-details?${params}`,
-          { method: "GET", credentials: "include" }
-        );
-        if (!response.ok) throw new Error(`Error: ${response.status}`);
-        const apiData = await response.json();
-        setFullactivitydata(formatActivityData(apiData.data));
-      } catch (err) {
-        setError(err.message);
-        setFullactivitydata([]);
-      } finally {
-        setLoading(false);
-      }
-    }
+    const controller = new AbortController();
+    fetchFullActivityData(controller.signal);
+    return () => controller.abort();
+  }, [fetchFullActivityData]);
+
+  const handleRefreshActivity = useCallback(() => {
+    fetchStats();
     fetchFullActivityData();
-  }, [value, startDate, endDate]);
+  }, [fetchStats, fetchFullActivityData]);
 
   // Client-side filter by direction + status
   const filteredData = useMemo(() => {
@@ -217,7 +232,7 @@ function MyActivity() {
 
         {/* Full activity list (filtered) */}
         <section className="w-full">
-          {loading ? <Loader text="Loading Records..." /> : error ? <Error /> : <FullActivity data={filteredData} />}
+          {loading ? <Loader text="Loading Records..." /> : error ? <Error /> : <FullActivity data={filteredData} onAction={handleRefreshActivity} />}
         </section>
 
       </main>

@@ -1,6 +1,7 @@
 import { Delete } from 'lucide-react';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { HiX } from 'react-icons/hi';
+import { downloadCsv } from '../../utils/csv';
 
 const TABLE_COLUMNS = [
   { key: 'member1', label: 'MEMBER 1', sortable: true, width: 'min-w-[120px]' },
@@ -50,33 +51,37 @@ function One2OneMeetingsTable() {
   const [showModal, setShowModal] = useState(false);
   const [toDelete, setToDelete] = useState(null);
 
-  useEffect(() => {
-    async function fetchData() {
-      setLoading(true);
-      setError(null);
-      try {
-        const response = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/slips/one2one/getone2ones`, {
-          credentials: 'include',
-        });
-        if (!response.ok) throw new Error('Could not load meetings');
-        let rows = await response.json();
-        setData(
-          rows.map(row => ({
-            ...row,
-            member1Name: row.member1?.username || '',
-            member2Name: row.member2?.username || '',
-            createdByName: row.created_by_user?.username || '',
-            meetingDateFormatted: formatDate(row.meeting_date),
-          }))
-        );
-      } catch (err) {
-        setError(err.message || 'Unexpected error');
-      } finally {
-        setLoading(false);
-      }
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/slips/one2one/getone2ones`, {
+        credentials: 'include',
+      });
+      if (!response.ok) throw new Error('Could not load meetings');
+      const raw = await response.json();
+      const rows = Array.isArray(raw) ? raw : [];
+      setData(
+        rows.map(row => ({
+          ...row,
+          member1Name: row.member1?.username || '',
+          member2Name: row.member2?.username || '',
+          createdByName: row.created_by_user?.username || '',
+          meetingDateFormatted: formatDate(row.meeting_date),
+        }))
+      );
+      return true;
+    } catch (err) {
+      setError(err.message || 'Unexpected error');
+      return false;
+    } finally {
+      setLoading(false);
     }
-    fetchData();
   }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const filteredAndSortedData = useMemo(() => {
     let result = data.filter(row =>
@@ -87,9 +92,11 @@ function One2OneMeetingsTable() {
         return value && value.toString().toLowerCase().includes(searchTerm.toLowerCase());
       })
     );
-    result = result.sort((a, b) => {
-      const aValue = getSortValue(colValue(a, sortConfig.key), sortConfig.key);
-      const bValue = getSortValue(colValue(b, sortConfig.key), sortConfig.key);
+    result = [...result].sort((a, b) => {
+      const rawA = sortConfig.key === 'meeting_date' ? a.meeting_date : colValue(a, sortConfig.key);
+      const rawB = sortConfig.key === 'meeting_date' ? b.meeting_date : colValue(b, sortConfig.key);
+      const aValue = getSortValue(rawA, sortConfig.key);
+      const bValue = getSortValue(rawB, sortConfig.key);
       if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
       if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
       return 0;
@@ -127,29 +134,16 @@ function One2OneMeetingsTable() {
   function handleExport() {
     setLoading(true);
     try {
-      const header = TABLE_COLUMNS.filter(col => visibleColumns[col.key] && col.key !== 'action')
-        .map(col => col.label)
-        .join(',');
+      const exportCols = TABLE_COLUMNS.filter(col => visibleColumns[col.key] && col.key !== 'action');
+      const headers = exportCols.map(col => col.label);
       const rows = filteredAndSortedData.map(row =>
-        TABLE_COLUMNS.filter(col => visibleColumns[col.key] && col.key !== 'action')
-          .map(col => {
-            let value = colValue(row, col.key);
-            if (typeof value === 'object') value = value?.username || '';
-            if (typeof value === 'string' && value.includes(',')) value = `"${value}"`;
-            return value;
-          })
-          .join(',')
+        exportCols.map(col => {
+          const value = colValue(row, col.key);
+          if (typeof value === 'object' && value !== null) return value.username || '';
+          return value ?? '';
+        })
       );
-      const csv = [header, ...rows].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const link = document.createElement('a');
-      const url = URL.createObjectURL(blob);
-      link.setAttribute('href', url);
-      link.setAttribute('download', `one2one_meetings_${new Date().toISOString().split('T')[0]}.csv`);
-      link.style.visibility = 'hidden';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      downloadCsv(headers, rows, `one2one_meetings_${new Date().toISOString().split('T')[0]}.csv`);
       setSuccess('Exported!');
       setTimeout(() => setSuccess(null), 1500);
     } finally {
@@ -162,13 +156,12 @@ function One2OneMeetingsTable() {
     setCurrentPage(1);
   }
 
-  function handleRefresh() {
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+  async function handleRefresh() {
+    const ok = await fetchData();
+    if (ok) {
       setSuccess('Refreshed');
       setTimeout(() => setSuccess(null), 1200);
-    }, 800);
+    }
   }
 
   async function openModal(record) {
@@ -270,7 +263,7 @@ function One2OneMeetingsTable() {
                   disabled={loading}
                   className="px-6 py-2  max-h-10 rounded-lg font-semibold text-sm bg-gray-600 hover:bg-gray-700 text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
-                  {loading ? '⟳ Refreshing' : '⟳ Refresh'}
+                  {loading ? 'Refreshing...' : 'Refresh'}
                 </button>
               </div>
             </div>
@@ -281,7 +274,7 @@ function One2OneMeetingsTable() {
           <div className="bg-gray-100 dark:bg-gray-900 px-4 py-3 border-b border-gray-300 dark:border-gray-600">
             <details className="cursor-pointer">
               <summary className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase hover:text-gray-900 dark:hover:text-gray-100 select-none">
-                ⚙️ Column Visibility
+                Column Visibility
               </summary>
               <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                 {TABLE_COLUMNS.filter(col => col.key !== 'action').map(col => (

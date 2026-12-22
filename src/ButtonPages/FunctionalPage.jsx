@@ -20,11 +20,11 @@ import {
 // Safe parser for amounts (MongoDB Decimal128, strings, numbers, objects)
 export const parseAmount = (val) => {
   if (val === undefined || val === null) return 0;
-  if (typeof val === "number") return isNaN(val) ? 0 : val;
+  if (typeof val === "number") return Number.isFinite(val) ? val : 0;
   if (typeof val === "object") {
     if (val.$numberDecimal !== undefined) {
       const parsed = parseFloat(val.$numberDecimal);
-      return isNaN(parsed) ? 0 : parsed;
+      return Number.isFinite(parsed) ? parsed : 0;
     }
     if (val.totalBusiness !== undefined || val.total !== undefined) {
       return parseAmount(val.totalBusiness ?? val.total);
@@ -33,10 +33,10 @@ export const parseAmount = (val) => {
   if (typeof val === "string") {
     const clean = val.replace(/[^0-9.-]+/g, "");
     const parsed = parseFloat(clean);
-    return isNaN(parsed) ? 0 : parsed;
+    return Number.isFinite(parsed) ? parsed : 0;
   }
   const n = Number(val);
-  return isNaN(n) ? 0 : n;
+  return Number.isFinite(n) ? n : 0;
 };
 
 export default function FunctionalPage() {

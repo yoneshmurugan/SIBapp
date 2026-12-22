@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { X, ChevronDown } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { X, ChevronDown, Search } from "lucide-react";
 
 const SearchableMobileSelect = ({ label, placeholder, options, value, onChange, disabled, loading }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -38,7 +38,7 @@ const SearchableMobileSelect = ({ label, placeholder, options, value, onChange, 
               </div>
               <div className="px-5 pb-4 pt-2 sm:pt-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center shrink-0">
                  <h3 className="font-bold text-lg text-gray-800 dark:text-gray-100">{label}</h3>
-                 <button onClick={() => setIsOpen(false)} className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"><X size={20}/></button>
+                 <button type="button" onClick={() => setIsOpen(false)} className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"><X size={20}/></button>
               </div>
               <div className="p-4 border-b border-gray-50 dark:border-gray-800/50 shrink-0 bg-gray-50/50 dark:bg-gray-900/50">
                  <input 
@@ -53,14 +53,15 @@ const SearchableMobileSelect = ({ label, placeholder, options, value, onChange, 
               <div className="flex-1 overflow-y-auto p-3 custom-scrollbar overscroll-contain">
                  {filteredOptions.length === 0 ? (
                     <div className="p-8 text-center text-gray-400 text-sm flex flex-col items-center gap-2">
-                       <span className="text-2xl">🔍</span>
+                       <Search size={24} className="text-gray-300 dark:text-gray-600" />
                        No results found for "{searchTerm}"
                     </div>
                  ) : (
                     <div className="flex flex-col gap-1.5">
-                      {filteredOptions.map((opt, idx) => (
-                        <button 
-                          key={idx}
+                      {filteredOptions.map((opt) => (
+                        <button
+                          type="button"
+                          key={opt.value}
                           onClick={() => {
                              onChange(opt.value);
                              setIsOpen(false);
@@ -101,6 +102,7 @@ function CrossChapterSearch({
   const [chaptersLoading, setChaptersLoading] = useState(false);
   const [internalValue, setInternalValue] = useState(controlledValue || "");
   const [resolvedUsername, setResolvedUsername] = useState("");
+  const attemptedLookupsRef = useRef(new Set());
   const currentValue = controlledValue !== undefined ? controlledValue : internalValue;
 
   useEffect(() => {
@@ -114,7 +116,7 @@ function CrossChapterSearch({
     let cancelled = false;
     const resolveMember = async () => {
       const targetUser = controlledValue?.trim();
-      if (!targetUser || resolvedUsername === targetUser) return;
+      if (!targetUser || resolvedUsername === targetUser || attemptedLookupsRef.current.has(targetUser)) return;
       if (dropdownLoading || chaptersLoading) return;
 
       // Check if targetUser already exists in availableMembers
@@ -125,6 +127,8 @@ function CrossChapterSearch({
         setResolvedUsername(targetUser);
         return;
       }
+
+      attemptedLookupsRef.current.add(targetUser);
 
       // If not found in current availableMembers, look up member
       try {
@@ -269,7 +273,7 @@ function CrossChapterSearch({
       const fetchCrossMembers = async () => {
         setDropdownLoading(true);
         try {
-           const res = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/chapter/membership/getallmemberships?chapter_id=${selectedChapter}`, {
+           const res = await fetch(`${import.meta.env.VITE_BACKEND_SERVER}/chapter/membership/getallmemberships?chapter_id=${encodeURIComponent(selectedChapter)}`, {
              method: "GET",
              headers: { "Content-Type": "application/json" },
              credentials: "include",

@@ -1,10 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Phone, Mail, MapPin, X, ChevronRight, Facebook, Instagram, Youtube } from 'lucide-react';
-import PrivacyPanel from "../../../Settings/components/PrivacyPanel";
-
-
-// REPLACE THIS with your actual Backend URL or import it
-const Backend_Server_URL = import.meta.env.VITE_BACKEND_SERVER;
+import usePublicStats from "../../../hooks/usePublicStats";
 
 // --- MOCK DATA (Replace with your actual imports) ---
 const socialData = [
@@ -26,41 +22,13 @@ const MockHeaderLinks = ({ isMember }) => (
 // --- MAIN COMPONENT ---
 function Footer({ margin = "auto", ismember = false }) {
     const [isIsoOpen, setIsoOpen] = useState(false);
+    const { data: apiData } = usePublicStats();
 
-    // Initial stats state (with fallbacks matching your original hardcoded values)
-    const [stats, setStats] = useState({
-        members: 138,
-        verticals: 15,
-        chapters: 2 // Chapters is usually static or calculated differently, keeping default
-    });
-
-    // Fetch Dynamic Stats
-    useEffect(() => {
-        const fetchStats = async () => {
-            try {
-                if (!Backend_Server_URL) return;
-
-                const response = await fetch(`${Backend_Server_URL}/public/stats`);
-                if (!response.ok) throw new Error('Network response was not ok');
-                
-                const apiData = await response.json();
-                
-                // Map API data to footer state
-                setStats(prev => ({
-                    ...prev,
-                    members: apiData.membershipcount || prev.members,
-                    verticals: apiData.verticalcount || prev.verticals,
-                    chapters: apiData.chaptercount || prev.chapters,
-                    // If your API returns years/chapters you can map them here
-                }));
-            } catch (error) {
-                console.error("Failed to fetch dynamic stats for footer:", error);
-                // Keep initial data as fallback
-            }
-        };
-
-        fetchStats();
-    }, []);
+    const stats = {
+        members: apiData?.membershipcount || 138,
+        verticals: apiData?.verticalcount || 15,
+        chapters: apiData?.chaptercount || 2,
+    };
 
     // Toggle scroll lock when modal opens
     const toggleIsoModal = () => {
@@ -146,7 +114,7 @@ function Footer({ margin = "auto", ismember = false }) {
                                 
                                 <div className="social-links">
                                     {socialData.map((social, index) => (
-                                        <a href={social.link} className="social-link" target="_blank" key={index} aria-label={social.name}>
+                                        <a href={social.link} className="social-link" target="_blank" rel="noopener noreferrer" key={index} aria-label={social.name}>
                                             <span className="social-icon">{social.icon}</span>
                                         </a>
                                     ))}
@@ -215,7 +183,7 @@ function Footer({ margin = "auto", ismember = false }) {
 
             {/* --- INLINE CSS (Copy this to your FooterStyle.css) --- */}
             <style jsx>{`
-                :root {
+                .fot {
                     --warm-gold: #BFA181;
                     --gold-hover: #d4b896;
                     --royal-blue: #002349;

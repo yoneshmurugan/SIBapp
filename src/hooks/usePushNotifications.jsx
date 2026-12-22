@@ -152,22 +152,42 @@ const usePushNotifications = () => {
                                 document.head.appendChild(styleEl);
                             }
 
-                            toast.innerHTML = `
-                                <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(212, 184, 150, 0.2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#d4b896" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-                                    </svg>
-                                </div>
-                                <div style="flex: 1; min-width: 0;">
-                                    <div style="font-size: 0.92rem; font-weight: 700; color: #ffffff; margin-bottom: 2px; line-height: 1.3;">
-                                        ${title}
-                                    </div>
-                                    <div style="font-size: 0.8rem; color: #d1d5db; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
-                                        ${body}
-                                    </div>
-                                </div>
-                            `;
+                            const iconWrap = document.createElement('div');
+                            iconWrap.style.cssText = 'width: 32px; height: 32px; border-radius: 8px; background: rgba(212, 184, 150, 0.2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;';
+
+                            const svgNS = 'http://www.w3.org/2000/svg';
+                            const bellSvg = document.createElementNS(svgNS, 'svg');
+                            bellSvg.setAttribute('width', '18');
+                            bellSvg.setAttribute('height', '18');
+                            bellSvg.setAttribute('viewBox', '0 0 24 24');
+                            bellSvg.setAttribute('fill', 'none');
+                            bellSvg.setAttribute('stroke', '#d4b896');
+                            bellSvg.setAttribute('stroke-width', '2');
+                            bellSvg.setAttribute('stroke-linecap', 'round');
+                            bellSvg.setAttribute('stroke-linejoin', 'round');
+                            const path1 = document.createElementNS(svgNS, 'path');
+                            path1.setAttribute('d', 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9');
+                            const path2 = document.createElementNS(svgNS, 'path');
+                            path2.setAttribute('d', 'M13.73 21a2 2 0 0 1-3.46 0');
+                            bellSvg.appendChild(path1);
+                            bellSvg.appendChild(path2);
+                            iconWrap.appendChild(bellSvg);
+
+                            const textWrap = document.createElement('div');
+                            textWrap.style.cssText = 'flex: 1; min-width: 0;';
+
+                            const titleEl = document.createElement('div');
+                            titleEl.style.cssText = 'font-size: 0.92rem; font-weight: 700; color: #ffffff; margin-bottom: 2px; line-height: 1.3;';
+                            titleEl.textContent = String(title);
+
+                            const bodyEl = document.createElement('div');
+                            bodyEl.style.cssText = 'font-size: 0.8rem; color: #d1d5db; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;';
+                            bodyEl.textContent = String(body);
+
+                            textWrap.appendChild(titleEl);
+                            textWrap.appendChild(bodyEl);
+                            toast.appendChild(iconWrap);
+                            toast.appendChild(textWrap);
 
                             toast.onclick = () => {
                                 toast.remove();

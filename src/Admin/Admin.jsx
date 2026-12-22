@@ -8,6 +8,8 @@ import { useState, useEffect } from 'react'
 import PhotoGallery from '../Coordinatorsportal/components/PhotoGall'
 import { Image, LogOut, PhoneCall, ArrowRight } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { clearSessionData } from '../utils/authCleanup'
 import classNames from '../utils/classname'
 
 
@@ -17,6 +19,7 @@ export default function Admin() {
   const [loading, setLoading] = useState(false);
   const [newLeadsCount, setNewLeadsCount] = useState(null);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const logoutUrl = `${import.meta.env.VITE_BACKEND_SERVER}/auth/sessionLogout`;
   const logoutOptions = {
     method: "POST",
@@ -59,9 +62,8 @@ export default function Admin() {
   }
 
   async function onLogout() {
+    setLoading(true);
     try {
-      setLoading(true);
-
       const fcmToken = localStorage.getItem('fcmToken');
       if (fcmToken) {
         try {
@@ -76,20 +78,13 @@ export default function Admin() {
         }
       }
 
-      const response = await fetch(logoutUrl, logoutOptions);
-      const data = await response.json();
-
-      if (data.message === "Logged out") {
-        localStorage.clear();
-        sessionStorage.clear();
-        navigate("/");
-      } else {
-        alert(`Logout failed: ${data.message || "Unknown error"}`);
-      }
+      await fetch(logoutUrl, logoutOptions).catch(() => null);
     } catch (error) {
-      alert(`Error occurred: ${error.message}`);
+      console.error('Logout request error:', error);
     } finally {
+      await clearSessionData(queryClient);
       setLoading(false);
+      navigate("/");
     }
   }
 
@@ -225,7 +220,7 @@ Connect with the people who make our events special and discover the members beh
             </div>
 
             <button
-              onClick={() => window.location.href = '/public-members'}
+              onClick={() => navigate('/public-members')}
               className="flex items-center gap-3 px-6 py-3 rounded-xl text-base font-bold text-white shadow-md transition-all hover:-translate-y-1 hover:shadow-lg active:scale-95
               /* Button Colors - Blue to distinguish from Gallery */
               bg-blue-600 hover:bg-blue-700 

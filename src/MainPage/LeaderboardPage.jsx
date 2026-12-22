@@ -558,7 +558,7 @@ export default function LeaderboardPage() {
     return () => clearTimeout(t);
   }, []);
 
-  const { data: rawLeaderboard, loading } = useFetch(
+  const { data: rawLeaderboard, loading, error, refetch } = useFetch(
     `${import.meta.env.VITE_BACKEND_SERVER}/gamification/leaderboard`,
     { method: "GET", credentials: "include" }
   );
@@ -584,8 +584,24 @@ export default function LeaderboardPage() {
     );
   }
 
-  let leaderboard = (rawLeaderboard || [])
-    .filter(u => u.points > 0)
+  if (error) {
+    return (
+      <div className="min-h-screen bg-[#030712] flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <p className="text-red-400 text-lg font-bold">Failed to load leaderboard.</p>
+        <p className="text-gray-400 text-sm">{error}</p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="px-6 py-2.5 rounded-xl bg-amber-500 text-gray-950 font-bold text-sm hover:bg-amber-400 transition-colors"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  let leaderboard = (Array.isArray(rawLeaderboard) ? rawLeaderboard : [])
+    .filter(u => u && typeof u.points === 'number' && u.points > 0)
     .sort((a, b) => b.points - a.points)
     .map((u, i) => ({ ...u, rank: i + 1 }));
 
@@ -791,7 +807,6 @@ export default function LeaderboardPage() {
         }} 
       />
       <BadgesModal isOpen={showBadges} onClose={() => setShowBadges(false)} />
-      {showPastLeaders && <PastLeadersModal onClose={() => setShowPastLeaders(false)} />}
       {showPastLeaders && <PastLeadersModal onClose={() => setShowPastLeaders(false)} />}
       <UserEarnedBadgesModal user={selectedUserForBadges} onClose={() => setSelectedUserForBadges(null)} />
       <BreakdownModal user={selectedUser} onClose={() => setSelectedUser(null)} />

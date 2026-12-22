@@ -10,7 +10,7 @@ import { Construction, ArrowLeft } from 'lucide-react';
 // import { X } from 'lucide-react';
 // import CrossChapterSearch from "../Components/CrossSearch";
 
-function ButtonPage({ onClose = () => console.log("Closing...") }) {
+function ButtonPage({ onClose = () => {} }) {
 
   // --- NEW: UNDER CONSTRUCTION VIEW ---
   return (
@@ -265,6 +265,6 @@ function ButtonPage({ onClose = () => console.log("Closing...") }) {
   */
 }
 
-export default function App() {
-  return <ButtonPage />;
+export default function App({ onClose = () => {} }) {
+  return <ButtonPage onClose={onClose} />;
 }

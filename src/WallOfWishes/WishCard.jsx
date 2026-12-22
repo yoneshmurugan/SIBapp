@@ -11,7 +11,8 @@ export default function WishCard({ memberName, profileImage, type, date, targetD
   const [status, setStatus] = useState('idle');
 
   const { data: profileData } = useFetch(
-    profileId ? `${import.meta.env.VITE_BACKEND_SERVER}/public/getprofilebyid/${profileId}?user=${userId || ''}` : null
+    profileId ? `${import.meta.env.VITE_BACKEND_SERVER}/public/getprofilebyid/${encodeURIComponent(profileId)}?user=${encodeURIComponent(userId || '')}` : null,
+    { method: 'GET' }
   );
 
   let years = null;
@@ -226,9 +227,10 @@ export default function WishCard({ memberName, profileImage, type, date, targetD
 
           {/* Send Wishes Button */}
           {date === "Today" && (
-            <button 
+            <button
+              type="button"
               onClick={handleSendWish}
-              disabled={status !== 'idle'}
+              disabled={status !== 'idle' && status !== 'error'}
               className={clsx(
               "mt-6 w-full py-3.5 rounded-2xl text-sm font-extrabold text-white shadow-lg transition-all duration-300",
               "active:scale-95 flex items-center justify-center gap-2.5 uppercase tracking-wide cursor-pointer",
@@ -240,10 +242,10 @@ export default function WishCard({ memberName, profileImage, type, date, targetD
               status === 'alreadysent' && "bg-gray-700 shadow-gray-700/30 cursor-not-allowed opacity-80",
               status === 'error' && "bg-red-500"
             )}>
-              {status === 'idle' && <><Sparkles size={18} /> Send Wishes ✨</>}
+              {status === 'idle' && <><Sparkles size={18} /> Send Wishes</>}
               {status === 'loading' && "Sending..."}
-              {status === 'success' && "Wishes Sent 💖"}
-              {status === 'alreadysent' && "Already Sent Today ✓"}
+              {status === 'success' && "Wishes Sent"}
+              {status === 'alreadysent' && "Already Sent Today"}
               {status === 'error' && "Failed, Retry?"}
             </button>
           )}

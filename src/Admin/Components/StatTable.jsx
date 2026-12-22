@@ -43,22 +43,27 @@ const StatTable = () => {
 
     // Fetch and merge data based on time range
     useEffect(() => {
+        const controller = new AbortController();
         setLoading(true);
         fetch(
-            `${import.meta.env.VITE_BACKEND_SERVER}/admin/chapter-performance?time=${tableTimeRange}`,
+            `${import.meta.env.VITE_BACKEND_SERVER}/admin/chapter-performance?time=${encodeURIComponent(tableTimeRange)}`,
             {
                 method: "GET",
-                credentials: "include"
+                credentials: "include",
+                signal: controller.signal
             }
         )
-            .then(res => res.json())
+            .then(res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            })
             .then(data => {
                 // Merge data by chapter _id
-                const chapters = data.chapters || [];
-                const membersMap = Object.fromEntries((data.members || []).map(m => [m._id, m.total_members]));
-                const referralsMap = Object.fromEntries((data.referrals || []).map(r => [r._id, r.total_referrals]));
-                const m2mMap = Object.fromEntries((data.m2ms || []).map(m => [m._id, m.total_m2m]));
-                const tyftbsMap = Object.fromEntries((data.tyftbs || []).map(t => [t._id, Number(t.total_business_amount?.$numberDecimal || t.total_business_amount || 0)]));
+                const chapters = Array.isArray(data?.chapters) ? data.chapters : [];
+                const membersMap = Object.fromEntries((Array.isArray(data?.members) ? data.members : []).map(m => [m._id, m.total_members]));
+                const referralsMap = Object.fromEntries((Array.isArray(data?.referrals) ? data.referrals : []).map(r => [r._id, r.total_referrals]));
+                const m2mMap = Object.fromEntries((Array.isArray(data?.m2ms) ? data.m2ms : []).map(m => [m._id, m.total_m2m]));
+                const tyftbsMap = Object.fromEntries((Array.isArray(data?.tyftbs) ? data.tyftbs : []).map(t => [t._id, Number(t.total_business_amount?.$numberDecimal || t.total_business_amount || 0)]));
                 const merged = chapters.map(ch => ({
                     id: ch._id,
                     chapter: ch.chapter_name,
@@ -66,12 +71,15 @@ const StatTable = () => {
                     members: membersMap[ch._id] || 0,
                     referrals: referralsMap[ch._id] || 0,
                     revenue: tyftbsMap[ch._id] || 0,
-                    mtom: m2mMap[ch._id] || 0 // Not available in API, set to 0 or compute if needed
+                    mtom: m2mMap[ch._id] || 0
                 }));
                 setTableData(merged);
                 setLoading(false);
             })
-            .catch(() => setLoading(false));
+            .catch(err => {
+                if (err.name !== 'AbortError') setLoading(false);
+            });
+        return () => controller.abort();
     }, [tableTimeRange]);
 
     // Filter and Sort Logic
@@ -128,7 +136,7 @@ const StatTable = () => {
                             placeholder="Search Chapter or Region..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full sm:w-64 pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-100 border border-gray-200 dark:border-gray-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
+                            className="w-full sm:w-64 pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 border border-gray-200 dark:border-gray-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors"
                         />
                     </div>
                     {/* Table Dropdown */}

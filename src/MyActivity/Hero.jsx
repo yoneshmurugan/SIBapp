@@ -3,23 +3,16 @@ import DateField from "./Components/DateField";
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
+import { buildCsv } from "../utils/csv";
 
 async function exportActivity(jsonData, filename = "user_activities.csv") {
-  if (!jsonData || !jsonData.length) {
+  if (!Array.isArray(jsonData) || !jsonData.length) {
     alert("No data to export");
     return;
   }
   const headers = Object.keys(jsonData[0]).filter(h => h !== "fullDetails");
-  const csvRows = [headers.join(",")];
-  jsonData.forEach(item => {
-    const values = headers.map(header => {
-      const value = item[header];
-      const escaped = (value === undefined || value === null) ? "" : ("" + value).replace(/"/g, '""');
-      return `"${escaped}"`;
-    });
-    csvRows.push(values.join(","));
-  });
-  const csvString = csvRows.join("\n");
+  const rows = jsonData.map(item => headers.map(header => item[header]));
+  const csvString = buildCsv(headers, rows);
 
   if (Capacitor.isNativePlatform()) {
     try {

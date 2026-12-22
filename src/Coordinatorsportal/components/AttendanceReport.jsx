@@ -504,8 +504,8 @@ const AttendanceOverview = ({ onBack }) => {
                          </button>
                          <button 
                              onClick={() => {
-                                const msg = `⚠️ Action Required: Low Attendance Alert\nHi ${member.name}, we've noticed your attendance is currently at ${member.attendance}%. 📉\n\nYour presence is vital to the chapter's success! Please make sure to attend upcoming meetings to stay active and avoid any penalties. We hope to see you soon! 🤝`;
-                                window.open(`https://wa.me/${member.contact}?text=${encodeURIComponent(msg)}`, '_blank');
+                                const msg = `Action Required: Low Attendance Alert\nHi ${member.name}, we've noticed your attendance is currently at ${member.attendance}%.\n\nYour presence is vital to the chapter's success! Please make sure to attend upcoming meetings to stay active and avoid any penalties. We hope to see you soon!`;
+                                window.open(`https://wa.me/${member.contact}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
                              }}
                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-green-500 text-white text-[10px] font-black uppercase tracking-widest active:scale-95 transition-transform"
                          >

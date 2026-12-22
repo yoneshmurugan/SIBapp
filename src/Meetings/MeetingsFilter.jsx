@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Filter from '../Members/Components/Filter';
 import FilterButton from "../Members/Components/FilterButton";
 
@@ -8,11 +8,11 @@ function MeetingsFilter({
   status = ["All Status", "present", "absent"],
   onChange,
 }) {
-  const defaultState = {
+  const defaultState = useMemo(() => ({
     daterange: daterange[0],
     meetingtype: meetingtype[0],
     status: status[0],
-  };
+  }), [daterange[0], meetingtype[0], status[0]]);
 
   const [state, setState] = useState(defaultState);
 
@@ -20,8 +20,8 @@ function MeetingsFilter({
     onChange?.(state);
   }, [state, onChange]);
 
-  const update = patch => {
-    setState(prev => ({ ...prev, ...patch }));
+  const updateField = (key) => (val) => {
+    setState(prev => ({ ...prev, [key]: val }));
   };
 
   const handleClear = () => {
@@ -43,9 +43,9 @@ function MeetingsFilter({
       aria-label="Directory filters"
     >
       <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
-        <Filter name="Date Range" state={state.daterange} update={update} content={daterange} />
-        <Filter name="Meeting Type" state={state.meetingtype} update={update} content={meetingtype} />
-        <Filter name="Status" state={state.status} update={update} content={status} />
+        <Filter name="Date Range" state={state.daterange} update={updateField("daterange")} content={daterange} />
+        <Filter name="Meeting Type" state={state.meetingtype} update={updateField("meetingtype")} content={meetingtype} />
+        <Filter name="Status" state={state.status} update={updateField("status")} content={status} />
         <div className="flex items-end">
           <FilterButton
             content="Clear Filter"

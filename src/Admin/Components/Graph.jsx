@@ -25,11 +25,13 @@ const Graph = () => {
                 method: "GET",
                 credentials: "include"
             });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
+        const rows = Array.isArray(json) ? json : [];
         // Transform API data to chart data
-        const chartData = json.map(item => ({
+        const chartData = rows.map(item => ({
           name: item.chapter_name,
-          revenue: Number(item.total_business_amount?.$numberDecimal || 0)
+          revenue: Number(item.total_business_amount?.$numberDecimal || item.total_business_amount || 0)
         }));
         setData(chartData);
       } catch (err) {
@@ -46,11 +48,11 @@ const Graph = () => {
 
   // Formatting helpers
   const formatCurrency = (val) =>
-    new Intl.NumberFormat('en-US', {
+    new Intl.NumberFormat('en-IN', {
       style: 'currency',
-      currency: 'USD',
-      maximumSignificantDigits: 3
-    }).format(val);
+      currency: 'INR',
+      maximumFractionDigits: 0
+    }).format(Number(val) || 0);
 
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
@@ -146,7 +148,7 @@ const Graph = () => {
                           fill: isDarkMode ? "#9CA3AF" : "#6B7280",
                           fontSize: 11
                         }}
-                        tickFormatter={(value) => `$${value / 1000}k`}
+                        tickFormatter={(value) => `₹${value / 1000}k`}
                       />
 
                       <Tooltip

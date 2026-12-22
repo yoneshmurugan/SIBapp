@@ -50,6 +50,10 @@ Tracks changes across the 3 production workspaces:
 | S6-#2 | 2026-12-05 | Regional Admin Edit Member Details (Username & Email) + Automated Reset Link Mail | [x] Synced | [x] Synced | [x] Synced |
 | S6-#3 | 2026-12-05 | Global Case-Insensitive Username Uniqueness & Atomic Member Creation (`POST /admin/create-member`) | [x] Synced | [x] Synced | [x] Synced |
 | S6-#4 | 2026-12-05 | Firebase-First Member Deletion (`DELETE /admin/user`) & Slip Preservation Warning | [x] Synced | [x] Synced | [x] Synced |
+| S7-#1 | 2026-12-22 | Backend Audit (51 Files) & Phase 0 Secret / Log Hygiene | N/A | N/A | N/A |
+| S7-#2 | 2026-12-22 | Backend Phase 1 Serverless Auth, DB, Performance & Bug Fixes | N/A | N/A | N/A |
+| S7-#3 | 2026-12-22 | Backend API Service Status Page (`src/index.html`) | N/A | N/A | N/A |
+| S7-#4 | 2026-12-22 | Deferred Frontend Plan (`future plan.md`) | [ ] Pending | [ ] Pending | [ ] Pending |
 
 ---
 
@@ -1465,5 +1469,145 @@ Tracks changes across the 3 production workspaces:
    - Guarded `DELETE /admin/user` with `requireAdmin` and ordered cleanup to delete Firebase Auth first (`admin.auth().deleteUser`, tolerating `auth/user-not-found`), followed by `MemberProfile.deleteOne`, `User` deletion, and `Membership` deletion.
 2. **Confirm Deletion Slip Warning (`PresidentRole.jsx`):**
    - Updated the **Confirm Deletion** modal copy to warn Regional Admins that permanent deletion causes past Referrals, TYFTB, and M2M slips to display `"Unknown"`, recommending **Edit** for name/email corrections or **Suspend** to preserve slip history.
+
+---
+
+## Session 7 (2026-12-22) — Backend Phase 0 & Phase 1 Audit Fixes, API Status Page & Frontend Future Plan
+
+### S7-#1 [2026-12-22] - Full Backend Read-Only Audit & Phase 0 Secret / Log Hygiene
+- **Type:** Audit / Security / Config
+- **Origin:** Backend (`SIB_backend:main`)
+- **Files:**
+  - `SIB_backend/src/pages/Auth/transporter.mjs`
+  - `SIB_backend/src/middlewares.mjs`
+  - `SIB_backend/.gitignore`
+  - `SIB_backend/src/pages/dashboard/GamificationRoute.mjs`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** Synced (`a1e4492`)
+- [ ] **Web (`SIBapp:main`):** N/A (Backend only)
+- [ ] **iOS (`SIBapp:feat/ios-build`):** N/A (Backend only)
+- [ ] **Android (`SIB_app_android:main`):** N/A (Backend only)
+
+#### Summary:
+1. **Full Read-Only Backend Audit Completed:**
+   - Audited 51/51 code, config, and documentation files in `SIB_backend` (out of 65 total repository files excluding `node_modules` and `.git`), consolidating 79 deduplicated findings (16 Critical, 30 High, 21 Medium, 12 Low) in the master remediation plan.
+2. **Removed Hardcoded Mail Credentials (`src/pages/Auth/transporter.mjs`):**
+   - Removed hardcoded Gmail address and App Password fallback literals; now reads strictly from `process.env.GMAIL` and `process.env.APP_PASSWORD` (logging a single warning on import and returning a safe rejecting shim if unset).
+   - Added 10s SMTP timeouts (`connectionTimeout`, `greetingTimeout`, `socketTimeout`: `10000`).
+3. **Removed Plaintext Token Logging (`src/middlewares.mjs`):**
+   - Deleted the `TRAP 3` `console.log` lines that wrote `req.headers.authorization` bearer tokens to logs on authenticated requests.
+4. **Hardened `.gitignore`:**
+   - Added `.env.*`, `!.env.example`, and `*-firebase-adminsdk-*.json` under env/secrets ignores while preserving the existing service-account ignore rule.
+5. **Locked Destructive Badge Route (`src/pages/dashboard/GamificationRoute.mjs`):**
+   - Restricted `/gamification/test-award-badges` to `POST` with `requireAdmin` and paired strict integer validation (`year` 2020-2100, `month` 1-12).
+   - Added `GET /gamification/test-award-badges` returning `405 Method Not Allowed` with `Allow: POST` so prefetch or GET-CSRF requests cannot wipe badges.
+
+---
+
+### S7-#2 [2026-12-22] - Backend Phase 1 Serverless Auth, DB, Performance & Bug Fixes
+- **Type:** Performance / Bug Fix / Security / Serverless Config
+- **Origin:** Backend (`SIB_backend:main`)
+- **Files:**
+  - `SIB_backend/src/middlewares.mjs`
+  - `SIB_backend/src/utils/mongo_connection.mjs`
+  - `SIB_backend/src/app.mjs`
+  - `SIB_backend/vercel.json`
+  - `SIB_backend/src/pages/Auth/firebase.mjs`
+  - `SIB_backend/package.json`
+  - `SIB_backend/package-lock.json`
+  - `SIB_backend/src/pages/Auth/routes.mjs`
+  - `SIB_backend/src/pages/Auth/emailTemplates.mjs`
+  - `SIB_backend/src/utils/fcmHelper.mjs`
+  - `SIB_backend/src/pages/dashboard/GamificationRoute.mjs`
+  - `SIB_backend/src/pages/activity/activityRoute.mjs`
+  - `SIB_backend/src/pages/meetings/meetingRoute.mjs`
+  - `SIB_backend/src/pages/public/public.mjs`
+  - `SIB_backend/src/pages/galery/galeryRoute.mjs`
+  - `SIB_backend/src/pages/chapter/chapterRoute.mjs`
+  - `SIB_backend/src/pages/slips/OneToOneRoute.mjs`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** Synced (`a1e4492`)
+- [ ] **Web (`SIBapp:main`):** N/A (Backend only)
+- [ ] **iOS (`SIBapp:feat/ios-build`):** N/A (Backend only)
+- [ ] **Android (`SIB_app_android:main`):** N/A (Backend only)
+
+#### Summary:
+1. **Authentication Middleware & Validation (`src/middlewares.mjs`):**
+   - `authenticateCookie`: safely reads `req.cookies?.session`, trims cookie/Bearer tokens, returns `401` immediately when missing, switches `verifySessionCookie` to `checkRevoked=false` for local cached public-key verification, uses `.select('_id status').lean()` / `.select('_id chapter_id membership_status').lean()` / `.lean()`, caches resolved user/membership/chapter context in a bounded `Map` (60s TTL, max 500 entries, shallow-copying `req.chapter`), checks strict `=== false` status flags, and scrubs raw Firebase error details in production.
+   - `requireAdmin`: guarded/trimmed token lookup while preserving `checkRevoked=true`, scrubbing production error details.
+   - `handleValidationErrors`: fixed status code from `201 Created` to `400 Bad Request`.
+   - `mapverticalIds`: fixed validation to `/^[a-fA-F0-9]{24}$/` and removed invalid `new` before `mongoose.Types.ObjectId.createFromHexString(item)`.
+2. **Serverless DB Connection & App Hardening (`mongo_connection.mjs`, `app.mjs`, `vercel.json`, `firebase.mjs`):**
+   - Replaced unawaited `connectDB()` (and `process.exit(1)`) with a `globalThis`-cached connection and in-flight promise (`maxPoolSize: 10`, `minPoolSize: 0`, `serverSelectionTimeoutMS: 5000`, `autoIndex: false` in production) that clears the promise on resolution/rejection for safe retries and reconnects.
+   - `app.mjs`: added `app.set('trust proxy', 1)`, `app.disable('x-powered-by')`, pre-route `connectDB()` middleware returning `503` on failure (skipping `OPTIONS`), CORS `maxAge: 86400` and `403` on blocked origins (removed untrusted origin log), dev-only `morgan('dev')`, safer error handler (`res.headersSent` check and masked 5xx messages in production), `!process.env.VERCEL` guards around `startCronJobs()` and `app.listen()`, and `export default app`.
+   - Created `vercel.json` pinning region to `bom1` (`{ "regions": ["bom1"] }`).
+   - `firebase.mjs`: guarded `admin.initializeApp` with `if (!admin.apps.length)` and validated required `FIREBASE_*` env vars before private key parsing.
+3. **Bundle & Cold-Start Trim (`package.json`, `Auth/routes.mjs`):**
+   - Removed 4 unused dependencies from `package.json` (`react-icons`, `@vercel/analytics`, `express-session`, client `firebase`); `firebase-admin` and `"type": "commonjs"` kept intact, and `package-lock.json` updated in `a1e4492`.
+   - Changed eager top-level `sharp` import in `Auth/routes.mjs` to lazy `await import('sharp')` inside `/upload/photo` (Phase 2 auth gates untouched).
+4. **Email Templates & FCM Helper (`emailTemplates.mjs`, `fcmHelper.mjs`):**
+   - Fixed broken backslash-escaped `\${...}` placeholders in `getAnnouncementTemplate`, added `escapeHtml()` and `sanitizeHttpUrl()` (`http://`/`https://` only, fallback `#`), converted `\r?\n` to `<br/>` after escaping announcement text, escaped dynamic values in `getWelcomeEmailTemplate`, sanitized `resetLink` `href` values, and unified the logo URL.
+   - Partitioned `receiverIds` in `fcmHelper.mjs` into valid 24-hex ObjectIds vs Firebase UID strings to prevent `CastError`, filtered `{ status: { $ne: false } }` with `.select('_id fcmTokens').lean()`, deduplicated tokens with `Set`, and replaced N+1 `User.updateOne` cleanup with a single `User.updateMany`.
+5. **Gamification & Activity Performance (`GamificationRoute.mjs`, `activityRoute.mjs`):**
+   - Removed duplicate route-level `authenticateCookie` middleware on `/gamification/*` (globally mounted in `app.mjs`), removed `ensureAllPastMonthlyBadgesAwarded()` backfill calls from GET routes, fixed `GET /my-badges` to query `req.userid` instead of `req.user._id`, added `.lean()`, and added private `Cache-Control` headers (`max-age=30` on `/leaderboard`, `max-age=300` on `/past-leaders`).
+   - Replaced 8N+1 per-member query loops in `getactivityofusers` and `getactivityofusersfalse` with 6 parallel chapter-wide `$group` aggregations (`aggregateChapterUserActivity()`), preserving exact filters and output shape, unswapping `businessMade` (received) vs `businessGiven` (paid), and safely converting `Decimal128` via `$convert` to double and `toSafeNumber()`.
+6. **Meetings, Public Caching & Route Hygiene (`meetingRoute.mjs`, `public.mjs`, `galeryRoute.mjs`, `chapterRoute.mjs`, `OneToOneRoute.mjs`):**
+   - Removed `autoUpdateMeetingStatuses()` MongoDB writes from GET handlers (`/meeting/getmeetings`, `/getfalsemeetings`, `/getlatestmeeting`, `/public/getmeetings`), computing effective IST statuses in memory via `computeEffectiveMeetingStatus(doc, now)` and removing premature `$limit: 1` on `/getlatestmeeting`.
+   - Added CDN `Cache-Control` headers on public GET 200 responses (`public, s-maxage=600, stale-while-revalidate=3600` on `/getallverticals`, `/getallchapternames`, `/getallregions`, `/app-version`; `public, s-maxage=300, stale-while-revalidate=600` on `/getallprofiles`, `/getallevents`, `/stats`, `/upcoming-celebrations`, and `/gallery/all`).
+   - Added missing `Gallery` import in `chapterRoute.mjs` (fixing `ReferenceError` on chapter creation) and removed unused undeclared `node-fetch` imports from `chapterRoute.mjs` and `OneToOneRoute.mjs`; removed `console.log(req.body)` from `OneToOneRoute.mjs`.
+
+---
+
+### S7-#3 [2026-12-22] - Backend API Service Status Page Redesign
+- **Type:** UI / Maintenance / Security
+- **Origin:** Backend (`SIB_backend:main`)
+- **Files:** `SIB_backend/src/index.html`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** Synced (`2587da7`)
+- [ ] **Web (`SIBapp:main`):** N/A (Backend landing page)
+- [ ] **iOS (`SIBapp:feat/ios-build`):** N/A (Backend landing page)
+- [ ] **Android (`SIB_app_android:main`):** N/A (Backend landing page)
+
+#### Summary:
+1. Replaced `SIB_backend/src/index.html` with a minimal dark-slate and amber API Service status page displaying Operational status, `api.senguntharinbusiness.in` host metadata, Restricted / Authenticated access indicator, and a link to `https://www.senguntharinbusiness.in` (`rel="noopener noreferrer"`).
+2. Added proper `<!DOCTYPE html>` markup, fixed spelling and stale preview URLs, and removed ASCII art and inline scripts.
+
+---
+
+### S7-#4 [2026-12-22] - Deferred Frontend Optimization & Backlog Plan
+- **Type:** Documentation / Planning
+- **Origin:** Frontend (`SIBapp`)
+- **Files:** `SIBapp/future plan.md`
+
+#### Sync Status:
+- [x] **Backend (`SIB_backend:main`):** N/A (Frontend plan)
+- [ ] **Web (`SIBapp:main`):** Pending (Documented in `future plan.md`; untracked in working tree)
+- [ ] **iOS (`SIBapp:feat/ios-build`):** Pending
+- [ ] **Android (`SIB_app_android:main`):** Pending
+
+#### Summary:
+1. Created `SIBapp/future plan.md` capturing deferred frontend performance and bug-fix items:
+   - Removing duplicate `usePushNotifications()` mounts in `protectedRoute.jsx` and `Dashboard.jsx` (keeping only `AppRoot` in `src/main.jsx`).
+   - Adding a 5-minute stale TTL to `Header.jsx` `usePersistentFetch` calls (`/auth/getuser`, `/profile/getprofile`, `/dashboard/getchapteroverview`).
+   - Consolidating and caching Dashboard widget fetches (React Query `staleTime`, stable `useFetch` `queryKey`, migrating raw `fetch`, reducing duplicate responsive mounts).
+   - Removing noisy `TRAP 2` header logging in `src/main.jsx`.
+   - Backlog: fixing `AdminRoute.jsx` 401 infinite-loading hang, upgrading `CreateUser.jsx` to atomic `/admin/create-member`, replacing static placeholder `NotificationsPanel.jsx`, and syncing composition-safe keyboard/IME fixes to Slip forms.
+
+#### Automated Verification (Phase 0 & Phase 1):
+- `node --check` on modified `.mjs` files: **15/15 passed**.
+- JSON validation (`package.json`, `vercel.json`): **2/2 passed**.
+- `git check-ignore` secret/env rules (`.env`, `.env.local`, `.env.production`, `*-firebase-adminsdk-*.json` ignored; `.env.example` allowed): **5/5 passed**.
+- Static scans across `src/`: zero remaining `node-fetch`, `TRAP 3`, removed deps, `req.user._id`, `status(201)` validation errors, `\\${` template escapes, `new ...createFromHexString`, hardcoded `transporter.mjs` credentials, GET `autoUpdateMeetingStatuses` / `ensureAllPastMonthlyBadgesAwarded` calls, or duplicate `/gamification/*` `authenticateCookie`.
+- Pure-JS behavioral test suites (no live DB/network): **12/12 suites (74/74 assertions) passed**.
+
+#### Manual Follow-Ups Required:
+1. Rotate the old Gmail App Password in Google Account settings (still present in git history) and update `APP_PASSWORD` in Vercel and local `.env`; confirm `FIREBASE_*`, `MONGODB_URL`, `GMAIL`, `APP_PASSWORD`, and `ADMIN_UIDS` are configured in Vercel.
+2. Confirm the MongoDB Atlas cluster region matches `bom1` (Mumbai) or update `SIB_backend/vercel.json`.
+3. Run `npm install` on clean environments to confirm the synced `package-lock.json` (4 unused deps removed in `a1e4492`).
+4. Deploy `SIB_backend` (`a1e4492`, `2587da7`) and smoke-test `GET /` (200), blocked CORS origin (403), invalid cookie (401 scrubbed), `/gamification/{leaderboard,my-badges,test-award-badges}` (405 on GET, 403 non-admin POST), `/activity/getactivityofusers` (`businessMade` vs `businessGiven`), `/meeting/getmeetings` & `/public/getmeetings` IST status transitions, `Cache-Control` headers, one test announcement email, and one test push notification.
+
 
 

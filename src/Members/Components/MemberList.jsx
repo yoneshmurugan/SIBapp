@@ -54,7 +54,7 @@ const MemberList = ({ members }) => {
   }, [totalPages, currentPage]);
 
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  const currentMembers = members.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  const currentMembers = (Array.isArray(members) ? members : []).slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
   const handlePageChange = (page) => {
     if (page < 1 || page > totalPages) return;
@@ -72,35 +72,35 @@ const MemberList = ({ members }) => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 place-items-center w-full">
         {currentMembers.map((member, index) => (
           <MemberCard
-            key={member._id || index}
+            key={member?._id || index}
             member={{
-              profile_image_url: member.profile_image_url,
-              blood_group: member.blood_group,
-              username: member.user.username,
-              company_name: member.company_name,
-              verticals: Array.isArray(member.vertical_ids) && member.vertical_ids.length > 0 
-                ? member.vertical_ids[0] 
-                : (Array.isArray(member.verticals) && member.verticals.length > 0 
-                    ? member.verticals[0] 
-                    : member.verticals || "N/A"),
-              chapter: member.chapter,
-              region: member.region,
+              profile_image_url: member?.profile_image_url,
+              blood_group: member?.blood_group,
+              username: member?.user?.username || "Unknown",
+              company_name: member?.company_name,
+              verticals: Array.isArray(member?.vertical_ids) && member.vertical_ids.length > 0
+                ? member.vertical_ids[0]
+                : (Array.isArray(member?.verticals) && member.verticals.length > 0
+                    ? member.verticals[0]
+                    : member?.verticals || "N/A"),
+              chapter: member?.chapter,
+              region: member?.region,
             }}
             profileurl=""
             contactdetails={{
-              company_phone: member.company_phone,
-              company_email: member.company_email,
-              company_address: member.company_address
+              company_phone: member?.company_phone,
+              company_email: member?.company_email,
+              company_address: member?.company_address
             }}
             extraDetails={{
-              vagai_category: member.vagai_category,
-              kulam_category: member.kulam_category,
-              native_place: member.native_place,
-              kuladeivam: member.kuladeivam,
-              services: member.services,
-              all_verticals: Array.isArray(member.vertical_ids) ? member.vertical_ids : (Array.isArray(member.verticals) ? member.verticals : [member.verticals])
+              vagai_category: member?.vagai_category,
+              kulam_category: member?.kulam_category,
+              native_place: member?.native_place,
+              kuladeivam: member?.kuladeivam,
+              services: member?.services,
+              all_verticals: Array.isArray(member?.vertical_ids) ? member.vertical_ids : (Array.isArray(member?.verticals) ? member.verticals : [member?.verticals])
             }}
-            link={`https://senguntharinbusiness.com/profile/${member._id}?user=${member.user._id}`}
+            link={`/profile/${encodeURIComponent(member?._id || "")}?user=${encodeURIComponent(member?.user?._id || "")}`}
           />
         ))}
       </div>

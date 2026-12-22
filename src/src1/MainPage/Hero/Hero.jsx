@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import './HeroStyle.css'
 import data from '../../data/MainPage/HeroStats.json'
-
-const Backend_Server_URL = import.meta.env.VITE_BACKEND_SERVER;
+import usePublicStats from '../../../hooks/usePublicStats'
 
 // 1. CONFIGURATION: Define the values you want to ADD to the backend data here.
 // Example: If backend sends 2 chapters and you put 5 here, total will be 7.
@@ -48,53 +47,39 @@ function Hero() {
         animationFrameIds.current = [];
     };
 
-    // --- Fetch & Calculation Logic ---
+    // --- Fetch & Calculation Logic (shared React Query cache) ---
+    const { data: apiData } = usePublicStats();
+
     useEffect(() => {
-        const fetchStats = async () => {
-            try {
-                const response = await fetch(`${Backend_Server_URL}/public/stats`);
-                if (!response.ok) throw new Error('Network response was not ok');
-
-                const apiData = await response.json();
-
-                // 3. LOGIC: Calculate Total (API Value + Additional Value)
-                // We use Number() to ensure we don't accidentally concatenate strings (e.g. "5"+"2" = "52")
-                const dynamicStats = [
-                    { 
-                        name: "Chapters", 
-                        value: Number(apiData.chaptercount || 0) + ADDITIONAL_VALUES.chapters 
-                    },
-                    { 
-                        name: "Members", 
-                        value: Number(apiData.membershipcount || 0) + ADDITIONAL_VALUES.members 
-                    },
-                    { 
-                        name: "Verticals", 
-                        value: Number(apiData.verticalcount || 0) + ADDITIONAL_VALUES.verticals 
-                    },
-                    { 
-                        name: "Referrals", 
-                        value: Number(apiData.referralcount || 0) + ADDITIONAL_VALUES.referrals 
-                    },
-                    { 
-                        name: "Business Value", 
-                        value: Number(apiData.bussinessamount || 0) + ADDITIONAL_VALUES.businessValue 
-                    }
-                ];
-
-                setStats(prevStats => {
-                    const isDifferent = JSON.stringify(prevStats) !== JSON.stringify(dynamicStats);
-                    return isDifferent ? dynamicStats : prevStats;
-                });
-
-            } catch (error) {
-                console.error("Failed to fetch stats, falling back to local data:", error);
-                // Optional: If fetch fails, you could setStats using just the ADDITIONAL_VALUES here
+        if (!apiData) return;
+        const dynamicStats = [
+            {
+                name: "Chapters",
+                value: Number(apiData.chaptercount || 0) + ADDITIONAL_VALUES.chapters
+            },
+            {
+                name: "Members",
+                value: Number(apiData.membershipcount || 0) + ADDITIONAL_VALUES.members
+            },
+            {
+                name: "Verticals",
+                value: Number(apiData.verticalcount || 0) + ADDITIONAL_VALUES.verticals
+            },
+            {
+                name: "Referrals",
+                value: Number(apiData.referralcount || 0) + ADDITIONAL_VALUES.referrals
+            },
+            {
+                name: "Business Value",
+                value: Number(apiData.bussinessamount || 0) + ADDITIONAL_VALUES.businessValue
             }
-        };
+        ];
 
-        fetchStats();
-    }, []);
+        setStats(prevStats => {
+            const isDifferent = JSON.stringify(prevStats) !== JSON.stringify(dynamicStats);
+            return isDifferent ? dynamicStats : prevStats;
+        });
+    }, [apiData]);
 
     // --- Animation Logic ---
     useEffect(() => {
