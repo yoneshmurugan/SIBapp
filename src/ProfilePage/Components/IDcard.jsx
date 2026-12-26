@@ -17,48 +17,170 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
   if (!isOpen) return null;
 
   const handleDownload = async () => {
-    if (!cardRef.current) return;
+    if (!cardRef.current || downloading) return;
     setDownloading(true);
 
     try {
       const { default: html2canvas } = await import('html2canvas');
 
-      // 1. Wait for images to load (logos etc)
+      // 1. Wait for images to load (bounded timeout so broken/slow hosts never hang)
       const images = cardRef.current.getElementsByTagName('img');
-      await Promise.all(Array.from(images).map(img => {
-        if (img.complete) return Promise.resolve();
-        return new Promise(resolve => {
-          img.onload = resolve;
-          img.onerror = resolve;
-        });
-      }));
+      await Promise.all(
+        Array.from(images).map((img) => {
+          if (img.complete) return Promise.resolve();
+          return new Promise((resolve) => {
+            const timer = setTimeout(resolve, 4000);
+            const done = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+            img.addEventListener('load', done, { once: true });
+            img.addEventListener('error', done, { once: true });
+          });
+        })
+      );
+
+      // Helper to convert Tailwind v4 oklch()/oklab()/color-mix() colors to sRGB for html2canvas v1.4.1 (Safari fix)
+      const UNSUPPORTED_COLOR_RE = /(?:oklch|oklab|color-mix|lab|lch|color)\s*\(/i;
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = 1;
+      colorCanvas.height = 1;
+      const colorCtx = colorCanvas.getContext('2d');
+
+      const toSafeColor = (value, fallback = 'rgba(0, 0, 0, 0)') => {
+        if (!value || !UNSUPPORTED_COLOR_RE.test(value)) return value;
+        try {
+          if (!colorCtx) return fallback;
+          colorCtx.clearRect(0, 0, 1, 1);
+          colorCtx.fillStyle = fallback;
+          colorCtx.fillStyle = value;
+          colorCtx.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = colorCtx.getImageData(0, 0, 1, 1).data;
+          if (a === 255) return `rgb(${r}, ${g}, ${b})`;
+          return `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
+        } catch {
+          return fallback;
+        }
+      };
+
+      const replaceColorFunctionsInCss = (cssText) => {
+        if (!cssText || !UNSUPPORTED_COLOR_RE.test(cssText)) return cssText;
+        let out = '';
+        let i = 0;
+        const fnRe = /(?:oklch|oklab|color-mix|lab|lch|color)\s*\(/gi;
+        let match;
+        while ((match = fnRe.exec(cssText)) !== null) {
+          out += cssText.slice(i, match.index);
+          let depth = 0;
+          let end = match.index + match[0].length - 1;
+          for (let j = end; j < cssText.length; j++) {
+            if (cssText[j] === '(') depth++;
+            else if (cssText[j] === ')') {
+              depth--;
+              if (depth === 0) {
+                end = j + 1;
+                break;
+              }
+            }
+          }
+          const token = cssText.slice(match.index, end);
+          out += toSafeColor(token, 'rgba(0, 0, 0, 0)');
+          i = end;
+          fnRe.lastIndex = end;
+        }
+        out += cssText.slice(i);
+        return out;
+      };
 
       // 2. Generate Canvas (lazy-loaded html2canvas, CORS-clean, capped scale: 2)
       const canvas = await html2canvas(cardRef.current, {
         useCORS: true,
         scale: 2,
-        backgroundColor: null,
+        backgroundColor: '#f3f4f6',
         logging: false,
-        imageTimeout: 0,
+        imageTimeout: 5000,
         onclone: (clonedDoc) => {
+          // Sanitize <style> tags so html2canvas v1.4.1 never throws on Tailwind v4 oklch()/oklab()/color-mix()
+          clonedDoc.querySelectorAll('style').forEach((styleEl) => {
+            if (styleEl.textContent && UNSUPPORTED_COLOR_RE.test(styleEl.textContent)) {
+              styleEl.textContent = replaceColorFunctionsInCss(styleEl.textContent);
+            }
+          });
+
           const clonedCard = clonedDoc.getElementById('capture-target');
-          if (clonedCard) {
-            clonedCard.style.fontFeatureSettings = '"liga" 0';
-            clonedCard.style.transform = 'none';
+          if (!clonedCard) return;
+
+          clonedCard.style.fontFeatureSettings = '"liga" 0';
+          clonedCard.style.transform = 'none';
+
+          // Remove broken/unloaded images so canvas capture never fails
+          clonedCard.querySelectorAll('img').forEach((img) => {
+            if (!img.complete || img.naturalWidth === 0) {
+              img.remove();
+            }
+          });
+
+          // Force computed unsupported colors to explicit rgb/rgba on cloned subtree
+          const view = clonedDoc.defaultView;
+          if (view) {
+            const colorProps = [
+              ['color', '#111827'],
+              ['backgroundColor', 'transparent'],
+              ['borderTopColor', '#e5e7eb'],
+              ['borderRightColor', '#e5e7eb'],
+              ['borderBottomColor', '#e5e7eb'],
+              ['borderLeftColor', '#e5e7eb'],
+              ['outlineColor', 'transparent'],
+              ['textDecorationColor', '#111827'],
+              ['fill', 'none'],
+              ['stroke', 'none'],
+            ];
+            const nodes = [clonedCard, ...clonedCard.querySelectorAll('*')];
+            nodes.forEach((el) => {
+              const cs = view.getComputedStyle(el);
+              if (!cs) return;
+              colorProps.forEach(([prop, fallback]) => {
+                const val = cs[prop];
+                if (val && UNSUPPORTED_COLOR_RE.test(val)) {
+                  el.style[prop] = toSafeColor(val, fallback);
+                }
+              });
+              if (cs.boxShadow && UNSUPPORTED_COLOR_RE.test(cs.boxShadow)) {
+                el.style.boxShadow = replaceColorFunctionsInCss(cs.boxShadow);
+              }
+            });
           }
+        },
+      });
+
+      const fileName = `${data?.user?.username || 'Member'}_ID_Card.png`;
+      const blob = await new Promise((resolve) => {
+        try {
+          canvas.toBlob(resolve, 'image/png', 1.0);
+        } catch {
+          resolve(null);
         }
       });
 
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png', 1.0));
-      if (!blob) throw new Error('Failed to generate ID card image');
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = objectUrl;
-      link.download = `${data?.user?.username || 'Member'}_ID_Card.png`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      if (blob) {
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      } else {
+        // Safari fallback when canvas.toBlob returns null
+        const dataUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
     } catch (err) {
       console.error("Failed to download ID card:", err);
       alert("Download failed. Please try again.");
@@ -71,13 +193,20 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
   // Updated: Prioritize username instead of display_name (nickname)
   const displayName = data?.user?.username || "Member Name";
   const memberId = data?.membership?.idno || "SIB-MEM";
+  const initials = displayName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0))
+    .join('')
+    .toUpperCase() || "M";
   
   // Image Logic
-  let avatarUrl = "https://via.placeholder.com/200?text=No+Image";
   const getBackendUrl = () => {
     try { return import.meta.env.VITE_BACKEND_SERVER; } catch (e) { return ""; }
   };
 
+  let avatarUrl = "";
   if (data?.profile_image_url) {
     if (data.profile_image_url.startsWith("http")) {
       avatarUrl = data.profile_image_url;
@@ -397,7 +526,7 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
                  <h1 style={styles.headerTitle}>Sengunthar In Business</h1>
 
                  <div style={styles.logoContainer}>
-                    <img src='../logo.webp' alt="SIB Logo" style={{ width: '100%', height: '100%', objectFit: 'contain', filter: 'drop-shadow(0 25px 25px rgb(0 0 0 / 0.15))' }} />
+                    <img src='/logo.webp' alt="SIB Logo" style={{ width: '100%', height: '100%', objectFit: 'contain', filter: 'drop-shadow(0 25px 25px rgb(0 0 0 / 0.15))' }} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                  </div>
                  
                  <div style={styles.goldLine}></div>
@@ -406,13 +535,19 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
               <div style={styles.profileContainer}>
                  <div style={{ position: 'relative' }}>
                    <div style={styles.profileImageWrapper}>
-                      <img 
-                        src={imgError ? "https://via.placeholder.com/200?text=No+Image" : avatarUrl} 
-                        alt="Profile" 
-                        style={styles.profileImage}
-                        crossOrigin="anonymous"
-                        onError={() => setImgError(true)}
-                      />
+                      {!avatarUrl || imgError ? (
+                        <div style={{ width: '100%', height: '100%', backgroundColor: '#1f2937', color: '#fbbf24', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '42px', fontWeight: 900, letterSpacing: '0.04em' }}>
+                          {initials}
+                        </div>
+                      ) : (
+                        <img 
+                          src={avatarUrl} 
+                          alt="Profile" 
+                          style={styles.profileImage}
+                          crossOrigin="anonymous"
+                          onError={() => setImgError(true)}
+                        />
+                      )}
                    </div>
                    {bloodGroup && (
                      <div style={styles.bloodGroup}>
@@ -456,7 +591,7 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
                        <span style={styles.chapterCode}>{chapterCode}</span>
                     </div>
                     <div style={{ opacity: 0.1, width: '40px', height: '40px', display: 'flex', alignItems: 'center' }}>
-                       <img src="../logo.webp" alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', filter: 'grayscale(100%)' }} />
+                       <img src="/logo.webp" alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', filter: 'grayscale(100%)' }} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                     </div>
                  </div>
               </div>
@@ -475,7 +610,7 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
                  </div>
                  
                  <div style={{ position: 'relative', zIndex: 10, width: '32px', height: '32px', backgroundColor: '#ffffff', borderRadius: '50%', padding: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <img src='../logo.webp' style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                    <img src='/logo.webp' alt="SIB" style={{ width: '100%', height: '100%', objectFit: 'contain' }} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
                  </div>
               </div>
 

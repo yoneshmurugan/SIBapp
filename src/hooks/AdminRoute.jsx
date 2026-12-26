@@ -1,17 +1,20 @@
 import { Navigate, Outlet } from 'react-router-dom';
 import useFetch from '../hooks/useFetch';
+import useSession from '../hooks/useSession';
 import SessionLoadingScreen from '../Components/SessionLoadingScreen';
 
 export default function AdminRoute() {
+  const isValid = useSession();
   const { data: access, loading, error, status, refetch } = useFetch(
     `${import.meta.env.VITE_BACKEND_SERVER}/dashboard/isadmin`,
     {
       method: 'GET',
       credentials: 'include',
+      enabled: isValid === true,
     }
   );
 
-  if (loading) {
+  if (isValid === null || loading) {
     return (
       <SessionLoadingScreen
         title="Administration Console"
@@ -19,6 +22,10 @@ export default function AdminRoute() {
         hint="Authenticating security clearance..."
       />
     );
+  }
+
+  if (!isValid) {
+    return <Navigate to="/signin" replace />;
   }
 
   if (error) {

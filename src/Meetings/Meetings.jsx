@@ -146,11 +146,11 @@ function Meetings() {
 
   return (
     <div className="flex flex-col items-center justify-start w-full min-h-screen transition-colors duration-300">
-      <div className="fixed top-[10px] left-0 w-full z-10 bg-transparent">
+      <div className="fixed top-[10px] left-0 w-full z-20 bg-transparent px-2 sm:px-4">
         <Header />
       </div>
-      <main className="mt-[80px] w-full max-w-7xl px-3 sm:px-6 md:px-10">
-        <h1 className="pb-2 text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
+      <main className="pt-[104px] sm:pt-[112px] pb-10 w-full max-w-7xl px-3 sm:px-6 md:px-10">
+        <h1 className="pb-3 text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
           Meetings
         </h1>
         <section className="w-full mb-6">
@@ -159,8 +159,8 @@ function Meetings() {
         <section className="mb-6">
           <Stats header="Meeting Stats" items={stats} />
         </section>
-        <section className="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 rounded-2xl shadow-sm transition-colors duration-300">
-          <div className="ml-3 overflow-y-auto h-[400px] sm:h-[400px] rounded-2xl">
+        <section className="w-full border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 rounded-2xl shadow-sm transition-colors duration-300 overflow-hidden">
+          <div className="overflow-x-auto overflow-y-auto max-h-[420px] rounded-2xl">
             <Meeting header />
             {loading ? (
               <div className="flex justify-center items-center py-8 text-gray-700 dark:text-gray-300">Loading...</div>

@@ -12,16 +12,16 @@ import {
 import { downloadCsvFile } from '../../utils/csv';
 
 const TABLE_COLUMNS = [
-    { key: 'rank', label: 'Rank', sortable: true, width: 'w-16 sm:w-20 text-center' },
-    { key: 'name', label: 'Member Name', sortable: true, width: 'min-w-[150px] sm:min-w-[200px]' },
-    { key: 'referralsGiven', label: 'Refs Given', sortable: true, width: 'w-24 sm:w-32 text-right' },
-    { key: 'referralsReceived', label: 'Refs Recd', sortable: true, width: 'w-24 sm:w-32 text-right' },
-    { key: 'tyftbGiven', label: 'TYB Given', sortable: true, width: 'w-28 sm:w-32 text-right' },
-    { key: 'tyftbReceived', label: 'TYB Recd', sortable: true, width: 'w-28 sm:w-32 text-right' },
-    { key: 'businessMade', label: 'Biz Made', sortable: true, width: 'w-32 sm:w-36 text-right' },
-    { key: 'businessGiven', label: 'Biz Given', sortable: true, width: 'w-32 sm:w-36 text-right' },
-    { key: 'mToM', label: 'M to M', sortable: true, width: 'w-24 sm:w-28 text-right' },
-    { key: 'visitorsBrought', label: 'Visitors', sortable: true, width: 'w-24 sm:w-28 text-right' },
+    { key: 'rank', label: 'Rank', sortable: true, width: 'w-12 text-center' },
+    { key: 'name', label: 'Member Name', sortable: true, width: 'min-w-[140px] max-w-[200px]' },
+    { key: 'referralsGiven', label: 'Refs Given', sortable: true, width: 'w-20 lg:w-24 text-right' },
+    { key: 'referralsReceived', label: 'Refs Recd', sortable: true, width: 'w-20 lg:w-24 text-right' },
+    { key: 'tyftbGiven', label: 'TYB Given', sortable: true, width: 'w-20 lg:w-24 text-right' },
+    { key: 'tyftbReceived', label: 'TYB Recd', sortable: true, width: 'w-20 lg:w-24 text-right' },
+    { key: 'businessMade', label: 'Biz Made', sortable: true, width: 'w-24 lg:w-28 text-right' },
+    { key: 'businessGiven', label: 'Biz Given', sortable: true, width: 'w-24 lg:w-28 text-right' },
+    { key: 'mToM', label: 'M to M', sortable: true, width: 'w-16 lg:w-20 text-right' },
+    { key: 'visitorsBrought', label: 'Visitors', sortable: true, width: 'w-16 lg:w-20 text-right' },
 ];
 
 function parseNumber(value) {
@@ -340,16 +340,16 @@ const MemberDetailedAnalyticsReport = () => {
 
             {/* Table Area - Scrollable */}
             <div className="flex-1 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex flex-col shadow-sm">
-                <div className="overflow-auto flex-1 relative">
+                <div className="overflow-x-auto overflow-y-auto flex-1 relative">
                     <table className="w-full text-left border-collapse">
-                        <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-gray-800 shadow-sm text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                        <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-gray-800 shadow-sm text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                             <tr>
                                 {TABLE_COLUMNS.map(col => {
                                     if (!visibleColumns[col.key]) return null;
                                     return (
                                         <th
                                             key={col.key}
-                                            className={`p-2 sm:p-4 bg-gray-50 dark:bg-gray-800 ${col.width} ${col.sortable ? 'cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700' : ''} transition-colors whitespace-nowrap`}
+                                            className={`px-2 py-2.5 sm:px-2.5 sm:py-3 bg-gray-50 dark:bg-gray-800 ${col.width} ${col.sortable ? 'cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700' : ''} transition-colors whitespace-nowrap`}
                                             onClick={() => col.sortable && handleSort(col.key)}
                                         >
                                             <div className={`flex items-center gap-1 ${col.width.includes('right') ? 'justify-end' : col.width.includes('center') ? 'justify-center' : 'justify-start'}`}>
@@ -394,7 +394,7 @@ const MemberDetailedAnalyticsReport = () => {
                                         {TABLE_COLUMNS.map(col => {
                                             if (!visibleColumns[col.key]) return null;
                                             return (
-                                                <td key={col.key} className={`p-2 sm:p-3 text-gray-900 dark:text-gray-200 ${col.width}`}>
+                                                <td key={col.key} className={`px-2 py-2.5 sm:px-2.5 sm:py-3 text-gray-900 dark:text-gray-200 ${col.width}`}>
                                                     {col.key === 'rank' ? (
                                                         <span className={`inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full text-[10px] sm:text-xs font-bold ${
                                                             row.rank === 1 ? 'bg-yellow-100 text-yellow-700' :
@@ -419,7 +419,7 @@ const MemberDetailedAnalyticsReport = () => {
                                     {TABLE_COLUMNS.map(col => {
                                         if (!visibleColumns[col.key]) return null;
                                         return (
-                                            <td key={col.key} className={`p-2 sm:p-3 ${col.width} bg-gray-50 dark:bg-gray-800`}>
+                                            <td key={col.key} className={`px-2 py-2.5 sm:px-2.5 sm:py-3 ${col.width} bg-gray-50 dark:bg-gray-800`}>
                                                 {TOTAL_ROW[col.key]}
                                             </td>
                                         );

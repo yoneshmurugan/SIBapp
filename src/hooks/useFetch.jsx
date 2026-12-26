@@ -1,20 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 
 function useFetch(url, options = {}) {
-  const method = (options?.method || 'GET').toUpperCase();
-  const credentials = options?.credentials || 'same-origin';
+  const { enabled = true, ...fetchOptions } = options;
+  const method = (fetchOptions?.method || 'GET').toUpperCase();
+  const credentials = fetchOptions?.credentials || 'same-origin';
   const bodyKey =
-    typeof options?.body === 'string'
-      ? options.body
-      : options?.body
-        ? JSON.stringify(options.body)
+    typeof fetchOptions?.body === 'string'
+      ? fetchOptions.body
+      : fetchOptions?.body
+        ? JSON.stringify(fetchOptions.body)
         : '';
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['fetch', url, method, credentials, bodyKey],
     queryFn: async ({ signal }) => {
       if (!url) return null;
-      const res = await fetch(url, { ...options, signal });
+      const res = await fetch(url, { ...fetchOptions, signal });
       if (!res.ok) {
         const err = new Error(`Error ${res.status}`);
         err.status = res.status;
@@ -24,7 +25,7 @@ function useFetch(url, options = {}) {
       const text = await res.text();
       return text ? JSON.parse(text) : null;
     },
-    enabled: Boolean(url),
+    enabled: Boolean(url) && Boolean(enabled),
     retry: (failureCount, err) => {
       if (err?.status === 401 || err?.status === 403 || err?.status === 404) {
         return false;

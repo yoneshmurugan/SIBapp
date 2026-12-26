@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
 import { Component, lazy, StrictMode, Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Analytics } from '@vercel/analytics/react';
@@ -157,6 +157,7 @@ const router = createBrowserRouter([
   { path: '/reset-password', element: withSuspense(<ResetPassword />), errorElement: <ErrorDisplay /> },
   { path: '/noteligible', element: <NotEligibleRole />, errorElement: <ErrorDisplay /> },
   { path: '/child-safety-standards', element: withSuspense(<CSAEPolicy />), errorElement: <ErrorDisplay /> },
+  { path: '/csae-policy', element: <Navigate to="/child-safety-standards" replace /> },
   { path: '/', element: <MainPage />, errorElement: <ErrorDisplay /> },
   { path: '/album', element: withSuspense(<Album />), errorElement: <ErrorDisplay /> },
   { path: '/events-meetings', element: withSuspense(<EventsMeetingsPage />), errorElement: <ErrorDisplay /> },
