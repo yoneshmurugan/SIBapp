@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { HiX } from 'react-icons/hi';
 import { ArrowLeft, Users, Calendar, Search, Download, ChevronDown, ChevronUp, CheckCircle, XCircle, Bell, Phone, AlertTriangle, Send } from 'lucide-react';
+import { openExternalUrl } from '../../utils/openExternalUrl';
 
 const AttendanceOverview = ({ onBack }) => {
   const [rawData, setRawData] = useState([]);
@@ -505,7 +506,7 @@ const AttendanceOverview = ({ onBack }) => {
                          <button 
                              onClick={() => {
                                 const msg = `Action Required: Low Attendance Alert\nHi ${member.name}, we've noticed your attendance is currently at ${member.attendance}%.\n\nYour presence is vital to the chapter's success! Please make sure to attend upcoming meetings to stay active and avoid any penalties. We hope to see you soon!`;
-                                window.open(`https://wa.me/${member.contact}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+                                openExternalUrl(`https://wa.me/${member.contact}?text=${encodeURIComponent(msg)}`);
                              }}
                              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-green-500 text-white text-[10px] font-black uppercase tracking-widest active:scale-95 transition-transform"
                          >

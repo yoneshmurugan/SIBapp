@@ -29,8 +29,16 @@ function Header({ isMembers = false, style = {} }) {
         return () => {
             mq.removeEventListener('change', apply);
             window.removeEventListener('scroll', handleScroll);
+            document.body.style.overflow = '';
         };
     }, []);
+
+    useEffect(() => {
+        document.body.style.overflow = isMenuOpen ? 'hidden' : '';
+        return () => {
+            document.body.style.overflow = '';
+        };
+    }, [isMenuOpen]);
 
     const socialLinks = {
         youtube: "https://www.youtube.com/",
@@ -50,9 +58,7 @@ function Header({ isMembers = false, style = {} }) {
     });
 
     const toggleMenu = () => {
-        setIsMenuOpen(!isMenuOpen);
-        if (!isMenuOpen) document.body.style.overflow = 'hidden';
-        else document.body.style.overflow = 'unset';
+        setIsMenuOpen((prev) => !prev);
     };
 
     const toggleSocials = () => {

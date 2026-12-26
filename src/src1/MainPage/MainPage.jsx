@@ -12,8 +12,7 @@ import './style.css'
 
 function MainPage() {
   return (
-    <div className="sib pt-safe pb-safe overflow-hidden">
-      <div className="h-full overflow-y-auto">
+    <div className="sib min-h-screen pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
       <Header />
       <Hero />
       <Gallery />
@@ -24,7 +23,6 @@ function MainPage() {
       <Contact />
       <Footer />
       <Fab />
-</div>
     </div>
   )
 }

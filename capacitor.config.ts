@@ -15,6 +15,9 @@ const config: CapacitorConfig = {
       // Show push notification banners on iOS even when app is open
       presentationOptions: ["badge", "sound", "alert"],
     },
+    Keyboard: {
+      resize: 'body',
+    },
   }
 };
 

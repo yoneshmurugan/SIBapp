@@ -12,8 +12,8 @@ import {
   Loader2, 
   Check 
 } from "lucide-react";
-import { getAuth, signInWithEmailAndPassword, updatePassword as updateFirebasePassword } from "firebase/auth";
-import { app } from "../../firebase.mjs";
+import { signInWithEmailAndPassword, updatePassword as updateFirebasePassword } from "firebase/auth";
+import { auth } from "../../firebase.mjs";
 import { deleteBiometricCredentials } from "../../SigninPage/services/biometricService";
 
 function getFriendlyAuthError(err, fallbackMsg) {
@@ -221,7 +221,6 @@ export default function SecurityPanel() {
   // Resilient fallback via Firebase Client SDK
   const triggerClientFallback = async (originalErr = null) => {
     try {
-      const auth = getAuth(app);
       const userCredential = await signInWithEmailAndPassword(
         auth, 
         values.email.trim(), 

@@ -25,7 +25,7 @@ const MetricRow = ({ icon: Icon, label, approved, pending, onClick }) => {
   return (
     <button
       onClick={onClick}
-      className="w-full grid grid-cols-[1fr_70px_60px] items-center px-4 py-3 border-b border-gray-100 dark:border-gray-800 last:border-0 active:bg-amber-50/60 dark:active:bg-gray-800/40 transition-colors text-left"
+      className="w-full grid grid-cols-[1fr_80px_74px] gap-2 items-center px-4 py-3 border-b border-gray-100 dark:border-gray-800 last:border-0 active:bg-amber-50/60 dark:active:bg-gray-800/40 transition-colors text-left"
     >
       {/* Label + Icon */}
       <div className="flex items-center gap-3 min-w-0">
@@ -175,7 +175,7 @@ function Activity() {
         </div>
 
         {/* Column Headers */}
-        <div className="grid grid-cols-[1fr_70px_60px] px-4 py-2 bg-gray-50/80 dark:bg-gray-800/20 border-b border-gray-100 dark:border-gray-800 text-[9px] font-black uppercase tracking-widest text-gray-400">
+        <div className="grid grid-cols-[1fr_80px_74px] gap-2 px-4 py-2 bg-gray-50/80 dark:bg-gray-800/20 border-b border-gray-100 dark:border-gray-800 text-[9px] font-black uppercase tracking-wider text-gray-400">
           <div>Metric</div>
           <div className="text-right pr-1">Pending</div>
           <div className="text-right">Approved</div>

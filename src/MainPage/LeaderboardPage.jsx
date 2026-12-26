@@ -309,7 +309,7 @@ function RulesModal({ isOpen, onClose }) {
             <div className="p-1.5 bg-amber-500/10 rounded-lg"><Info size={18} className="text-amber-500" /></div>
             Leaderboard Rules
           </h3>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-gray-800 text-gray-400 hover:text-gray-700 dark:hover:text-white transition-all hover:rotate-90 duration-300">
+          <button onClick={onClose} className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-all hover:rotate-90 duration-300">
             <X size={18} />
           </button>
         </div>
@@ -378,7 +378,7 @@ function BadgesModal({ isOpen, onClose }) {
             <div className="p-1.5 bg-amber-500/10 rounded-lg"><Award size={18} className="text-amber-500" /></div>
             Monthly Badges
           </h3>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-gray-800 text-gray-400 hover:text-gray-700 dark:hover:text-white transition-all hover:rotate-90 duration-300">
+          <button onClick={onClose} className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-all hover:rotate-90 duration-300">
             <X size={18} />
           </button>
         </div>
@@ -423,7 +423,7 @@ function UserEarnedBadgesModal({ user, onClose }) {
             <div className="p-1.5 bg-amber-500/10 rounded-lg"><Award size={18} className="text-amber-500" /></div>
             {user.name}'s Badges
           </h3>
-          <button onClick={onClose} className="p-2 rounded-xl hover:bg-gray-800 text-gray-400 hover:text-gray-700 dark:hover:text-white transition-all hover:rotate-90 duration-300">
+          <button onClick={onClose} className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-all hover:rotate-90 duration-300">
             <X size={18} />
           </button>
         </div>
@@ -481,7 +481,7 @@ function BreakdownModal({ user, onClose }) {
       <div className="lb-modal bg-white dark:bg-gray-900/95 border border-gray-200 dark:border-gray-700/50 rounded-3xl w-full max-w-md shadow-2xl shadow-amber-500/10 overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className="relative p-6 pt-8 flex flex-col items-center border-b border-gray-800/80 bg-gradient-to-b from-gray-800/50 to-transparent">
-          <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-800 text-gray-400 hover:text-gray-700 dark:hover:text-white transition-all hover:rotate-90 duration-300 z-10">
+          <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-all hover:rotate-90 duration-300 z-10">
             <X size={18} />
           </button>
           <div className="relative">

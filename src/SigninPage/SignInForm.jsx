@@ -7,8 +7,8 @@ import { saveCredentialsForBiometric } from "./services/biometricService";
 import { validateIdentifier, validatePassword } from "./utils/validators";
 import { Loader2, Mail, Phone } from "lucide-react";
 
-import { getAuth, signInWithEmailAndPassword } from "firebase/auth";
-import { app } from "../firebase";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { auth } from "../firebase.mjs";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { clearAuthStorage } from "../utils/authCleanup";
@@ -20,7 +20,6 @@ export default function SignInForm() {
   const [globalError, setGlobalError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const auth = getAuth(app);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 

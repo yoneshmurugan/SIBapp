@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { HiX } from 'react-icons/hi';
 import { downloadCsv } from '../../utils/csv';
+import { openExternalUrl } from '../../utils/openExternalUrl';
 
 const TABLE_COLUMNS = [
   { key: 'name', label: ' ↑↓ MEMBER NAME', sortable: true, width: 'flex-1 min-w-[150px]' },
@@ -355,7 +356,7 @@ const LowAttendanceAlert = () => {
                             <button
                               onClick={() => {
                                   const msg = `Action Required: Low Attendance Alert\nHi ${row.name}, we've noticed your attendance is currently at ${row.attendance}%.\n\nYour presence is vital to the chapter's success! Please make sure to attend upcoming meetings to stay active and avoid any penalties. We hope to see you soon!`;
-                                  window.open(`https://wa.me/${row.contact}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+                                  openExternalUrl(`https://wa.me/${row.contact}?text=${encodeURIComponent(msg)}`);
                               }}
                               disabled={loading}
                               className="flex-1 px-3 py-1 rounded text-xs font-semibold bg-green-500 hover:bg-green-600 text-white disabled:opacity-50 transition-colors"

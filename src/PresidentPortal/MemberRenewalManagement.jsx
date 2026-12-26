@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { HiArrowUp, HiArrowDown, HiCheck, HiX } from "react-icons/hi";
 import { Bell, Smartphone, Send } from "lucide-react";
 import { downloadCsv } from "../utils/csv";
+import { openExternalUrl } from "../utils/openExternalUrl";
 
 // MemberCard with Selection Checkbox
 const MemberCard = ({ member, onSendReminder, loading, onrenewuser, selected, onToggleSelect, notifyInApp, notifyPush }) => (
@@ -59,7 +60,7 @@ const MemberCard = ({ member, onSendReminder, loading, onrenewuser, selected, on
         <button
           onClick={() => {
             const msg = `Action Required: Membership Renewal\nHi ${member.name}!\n\nYour SIB membership in the ${member.chapter} chapter is up for renewal on ${member.dueDate}.\n\nDon't lose out on your exclusive network and benefits. Please complete your renewal soon to stay active!`;
-            window.open(`https://wa.me/${member.phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+            openExternalUrl(`https://wa.me/${member.phone}?text=${encodeURIComponent(msg)}`);
           }}
           className="px-4 py-2 rounded-lg font-medium text-sm border border-green-500 bg-green-500 text-white hover:bg-green-600 transition-colors duration-200 flex-grow sm:flex-grow-0"
         >

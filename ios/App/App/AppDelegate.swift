@@ -2,10 +2,9 @@ import UIKit
 import Capacitor
 import FirebaseCore
 import FirebaseMessaging
-import UserNotifications
 
-@UIApplicationMain
-class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
+@main
+class AppDelegate: UIResponder, UIApplicationDelegate, MessagingDelegate {
 
     var window: UIWindow?
 
@@ -25,9 +24,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             print("ℹ️ Firebase already initialized")
         }
 
-        // Set delegates for push notification handling
-        UNUserNotificationCenter.current().delegate = self
-        
         if FirebaseApp.app() != nil {
             Messaging.messaging().delegate = self
         }
@@ -97,24 +93,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
     }
 
-    // MARK: - UNUserNotificationCenterDelegate (show banners even when app is open)
-
-    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        // Show the push notification banner, sound, and badge even when the app is in the foreground
-        completionHandler([.banner, .sound, .badge])
-    }
-
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        // User tapped the notification — let Capacitor's plugin handle routing
-        completionHandler()
-    }
-
     // MARK: - MessagingDelegate (FCM token refresh)
 
     func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
-        // Firebase refreshed the FCM token — log it for debugging
-        if let token = fcmToken {
-            print("🔥 FCM Token refreshed: \(token)")
-        }
+        // Token refresh handled by Capacitor FirebaseMessaging plugin
     }
 }

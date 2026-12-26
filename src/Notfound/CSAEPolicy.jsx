@@ -33,7 +33,7 @@ function CSAEPolicy() {
           3. User Reporting Channels
         </h2>
         <p className="text-gray-700 dark:text-gray-200">
-          Users can <span className="text-red-500 font-semibold">report abusive behaviors or content</span> via the in-app reporting tools or by contacting support at <a href="mailto:support@email.com" className="text-amber-700 font-medium underline">sibconnect2005@gmail.com</a>.
+          Users can <span className="text-red-500 font-semibold">report abusive behaviors or content</span> via the in-app reporting tools or by contacting support at <a href="mailto:senguntharinbusinesserode@gmail.com" className="text-amber-700 font-medium underline">senguntharinbusinesserode@gmail.com</a> or by calling <a href="tel:+919842761144" className="text-amber-700 font-medium underline">+91 9842761144</a>.
           All reports are reviewed immediately and necessary action is taken.
         </p>
       </div>

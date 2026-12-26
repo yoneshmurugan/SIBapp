@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, RouterProvider, Outlet } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Outlet, Navigate } from 'react-router-dom';
 import { StrictMode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -160,6 +160,7 @@ const router = createBrowserRouter([
       { path: '/reset-password', element: <ResetPassword /> },
       { path: '/noteligible', element: <NotEligibleRole /> },
       { path: '/child-safety-standards', element: <CSAEPolicy /> },
+      { path: '/csae-policy', element: <Navigate to="/child-safety-standards" replace /> },
       { path: '/', element: <MainPage /> },
       { path: '/album', element: <Album /> },
       {path:'/events-meetings', element:<EventsMeetingsPage />},

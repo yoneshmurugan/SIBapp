@@ -13,16 +13,16 @@ function Meeting({ content = {}, header = false }) {
       <div className={`absolute left-0 top-0 bottom-0 w-1.5 ${isPresent ? 'bg-emerald-500' : 'bg-rose-500'}`} />
 
       {/* Header: Date & Status */}
-      <div className="flex justify-between items-start mb-4 pl-2">
-        <div className="flex flex-col">
-          <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-500 mb-1">
+      <div className="flex justify-between items-start gap-2 mb-4 pl-2">
+        <div className="flex flex-col min-w-0 flex-1">
+          <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-500 mb-1 truncate">
             {content.meetingType} Meeting
           </p>
-          <h3 className="text-lg font-bold text-gray-900 dark:text-white line-clamp-1">
+          <h3 className="text-lg font-bold text-gray-900 dark:text-white truncate">
             {content.title || "Untitled Meeting"}
           </h3>
         </div>
-        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+        <div className={`shrink-0 flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
           isPresent 
             ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/20" 
             : "bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/20"
@@ -46,9 +46,9 @@ function Meeting({ content = {}, header = false }) {
           </div>
         )}
         
-        <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 sm:col-span-2">
+        <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 sm:col-span-2 min-w-0">
           <MapPin size={16} className="text-gray-400 shrink-0" />
-          <span className="font-medium truncate">{content.location || "No Location"}</span>
+          <span className="font-medium truncate min-w-0">{content.location || "No Location"}</span>
         </div>
       </div>
     </div>

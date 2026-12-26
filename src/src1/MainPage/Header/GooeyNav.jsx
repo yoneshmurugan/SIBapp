@@ -17,6 +17,7 @@ const GooeyNav = ({
   const navRef = useRef(null);
   const filterRef = useRef(null);
   const textRef = useRef(null);
+  const timersRef = useRef([]);
   const location = useLocation();
   const navigate = useNavigate();
   const [isMobile, setIsMobile] = useState(window.innerWidth < 1024);
@@ -24,7 +25,11 @@ const GooeyNav = ({
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 1024);
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      timersRef.current.forEach((id) => clearTimeout(id));
+      timersRef.current = [];
+    };
   }, []);
 
   // Find active index based on current URL
@@ -67,7 +72,7 @@ const GooeyNav = ({
       const t = animationTime * 2 + noise(timeVariance * 2);
       const p = createParticle(i, t, d, r);
       element.classList.remove('active');
-      setTimeout(() => {
+      const spawnTimer = setTimeout(() => {
         const particle = document.createElement('span');
         const point = document.createElement('span');
         particle.classList.add('particle');
@@ -85,14 +90,16 @@ const GooeyNav = ({
         requestAnimationFrame(() => {
           element.classList.add('active');
         });
-        setTimeout(() => {
+        const removeTimer = setTimeout(() => {
           try {
             element.removeChild(particle);
           } catch {
             // do nothing
           }
         }, t);
+        timersRef.current.push(removeTimer);
       }, 30);
+      timersRef.current.push(spawnTimer);
     }
   };
   const updateEffectPosition = element => {
@@ -126,7 +133,7 @@ const GooeyNav = ({
     }
 
     // Delayed Navigation
-    setTimeout(() => {
+    const navTimer = setTimeout(() => {
         if (onItemClick) onItemClick();
         
         // Handle Hash Links (including those starting with /#)
@@ -140,14 +147,16 @@ const GooeyNav = ({
             } else {
                 // Different page, navigate then set hash
                 navigate(path);
-                setTimeout(() => {
+                const hashTimer = setTimeout(() => {
                     window.location.hash = hash;
                 }, 100);
+                timersRef.current.push(hashTimer);
             }
         } else {
             navigate(href);
         }
     }, navigationDelay);
+    timersRef.current.push(navTimer);
   };
 
   const handleKeyDown = (e, index, href) => {

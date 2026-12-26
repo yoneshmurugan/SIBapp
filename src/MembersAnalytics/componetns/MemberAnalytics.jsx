@@ -312,8 +312,8 @@ const MemberDetailedAnalyticsReport = () => {
 
             {/* Table Area - Scrollable */}
             <div className="flex-1 overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex flex-col shadow-sm">
-                <div className="overflow-auto flex-1 relative">
-                    <table className="w-full text-left border-collapse">
+                <div className="overflow-x-auto overflow-y-auto flex-1 relative">
+                    <table className="min-w-max w-full text-left border-collapse">
                         <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-gray-800 shadow-sm text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                             <tr>
                                 {TABLE_COLUMNS.map(col => {
@@ -321,7 +321,7 @@ const MemberDetailedAnalyticsReport = () => {
                                     return (
                                         <th
                                             key={col.key}
-                                            className={`p-2 sm:p-4 bg-gray-50 dark:bg-gray-800 ${col.width} ${col.sortable ? 'cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700' : ''} transition-colors whitespace-nowrap`}
+                                            className={`p-2 sm:p-4 last:pr-5 sm:last:pr-6 bg-gray-50 dark:bg-gray-800 ${col.width} ${col.sortable ? 'cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700' : ''} transition-colors whitespace-nowrap`}
                                             onClick={() => col.sortable && handleSort(col.key)}
                                         >
                                             <div className={`flex items-center gap-1 ${col.width.includes('right') ? 'justify-end' : col.width.includes('center') ? 'justify-center' : 'justify-start'}`}>
@@ -366,7 +366,7 @@ const MemberDetailedAnalyticsReport = () => {
                                         {TABLE_COLUMNS.map(col => {
                                             if (!visibleColumns[col.key]) return null;
                                             return (
-                                                <td key={col.key} className={`p-2 sm:p-3 text-gray-900 dark:text-gray-200 ${col.width}`}>
+                                                <td key={col.key} className={`p-2 sm:p-3 last:pr-5 sm:last:pr-6 text-gray-900 dark:text-gray-200 ${col.width}`}>
                                                     {col.key === 'rank' ? (
                                                         <span className={`inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full text-[10px] sm:text-xs font-bold ${
                                                             row.rank === 1 ? 'bg-yellow-100 text-yellow-700' :
@@ -391,7 +391,7 @@ const MemberDetailedAnalyticsReport = () => {
                                     {TABLE_COLUMNS.map(col => {
                                         if (!visibleColumns[col.key]) return null;
                                         return (
-                                            <td key={col.key} className={`p-2 sm:p-3 ${col.width} bg-gray-50 dark:bg-gray-800`}>
+                                            <td key={col.key} className={`p-2 sm:p-3 last:pr-5 sm:last:pr-6 ${col.width} bg-gray-50 dark:bg-gray-800`}>
                                                 {TOTAL_ROW[col.key]}
                                             </td>
                                         );

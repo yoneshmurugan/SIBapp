@@ -47,6 +47,70 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
             clonedCard.style.fontFeatureSettings = '"liga" 0';
             clonedCard.style.transform = 'none';
           }
+
+          // Safari/WKWebView + Tailwind v4: convert oklch()/oklab() colors to rgba()
+          // so html2canvas 1.4.1 does not throw "unsupported color function".
+          const colorCanvas = clonedDoc.createElement('canvas');
+          colorCanvas.width = 1;
+          colorCanvas.height = 1;
+          const ctx = colorCanvas.getContext('2d', { willReadFrequently: true });
+          const colorFnRegex = /\b(?:oklch|oklab)\([^)]*\)/gi;
+
+          const toRgba = (token) => {
+            if (!ctx) return '#111827';
+            try {
+              ctx.clearRect(0, 0, 1, 1);
+              ctx.fillStyle = 'rgba(0, 0, 0, 0)';
+              ctx.fillStyle = token;
+              ctx.fillRect(0, 0, 1, 1);
+              const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+              return `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`;
+            } catch {
+              return '#111827';
+            }
+          };
+
+          const sanitizeCss = (cssText) =>
+            typeof cssText === 'string' && /okl(?:ch|ab)\(/i.test(cssText)
+              ? cssText.replace(colorFnRegex, (match) => toRgba(match))
+              : cssText;
+
+          clonedDoc.querySelectorAll('style').forEach((styleEl) => {
+            if (styleEl.textContent && /okl(?:ch|ab)\(/i.test(styleEl.textContent)) {
+              styleEl.textContent = sanitizeCss(styleEl.textContent);
+            }
+          });
+
+          try {
+            Array.from(clonedDoc.styleSheets).forEach((sheet) => {
+              try {
+                const rules = sheet.cssRules;
+                if (!rules) return;
+                Array.from(rules).forEach((rule) => {
+                  if (rule.style && /okl(?:ch|ab)\(/i.test(rule.style.cssText)) {
+                    for (let i = 0; i < rule.style.length; i++) {
+                      const prop = rule.style[i];
+                      const val = rule.style.getPropertyValue(prop);
+                      if (/okl(?:ch|ab)\(/i.test(val)) {
+                        rule.style.setProperty(prop, sanitizeCss(val), rule.style.getPropertyPriority(prop));
+                      }
+                    }
+                  }
+                });
+              } catch {
+                // Cross-origin stylesheet — safely ignore
+              }
+            });
+          } catch {
+            // Ignore stylesheet access errors
+          }
+
+          clonedDoc.querySelectorAll('[style]').forEach((el) => {
+            const rawStyle = el.getAttribute('style');
+            if (rawStyle && /okl(?:ch|ab)\(/i.test(rawStyle)) {
+              el.setAttribute('style', sanitizeCss(rawStyle));
+            }
+          });
         }
       });
 
@@ -76,10 +140,17 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
   // --- Data Mapping ---
   // Updated: Prioritize username instead of display_name (nickname)
   const displayName = data?.user?.username || "Member Name";
+  const initials = displayName
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('') || 'M';
   const memberId = data?.membership?.idno || "SIB-MEM";
   
   // Image Logic
-  let avatarUrl = "https://via.placeholder.com/200?text=No+Image";
+  let avatarUrl = "";
   const getBackendUrl = () => {
     try { return import.meta.env.VITE_BACKEND_SERVER; } catch (e) { return ""; }
   };
@@ -412,13 +483,32 @@ const IdCardModal = ({ isOpen, onClose, profileData }) => {
               <div style={styles.profileContainer}>
                  <div style={{ position: 'relative' }}>
                    <div style={styles.profileImageWrapper}>
-                      <img 
-                        src={imgError ? "https://via.placeholder.com/200?text=No+Image" : avatarUrl} 
-                        alt="Profile" 
-                        style={styles.profileImage}
-                        crossOrigin="anonymous"
-                        onError={() => setImgError(true)}
-                      />
+                      {!imgError && avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt="Profile"
+                          style={styles.profileImage}
+                          crossOrigin="anonymous"
+                          onError={() => setImgError(true)}
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            width: '100%',
+                            height: '100%',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            backgroundColor: '#1f2937',
+                            color: '#fbbf24',
+                            fontSize: '40px',
+                            fontWeight: 900,
+                            letterSpacing: '0.05em',
+                          }}
+                        >
+                          {initials}
+                        </div>
+                      )}
                    </div>
                    {bloodGroup && (
                      <div style={styles.bloodGroup}>

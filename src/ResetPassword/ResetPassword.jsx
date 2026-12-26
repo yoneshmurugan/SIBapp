@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { getAuth, sendPasswordResetEmail } from 'firebase/auth';
-import { app } from '../firebase';
+import { sendPasswordResetEmail } from 'firebase/auth';
+import { auth } from '../firebase.mjs';
 import { 
   Mail, 
   ArrowLeft, 
@@ -104,7 +104,6 @@ export default function ResetPassword() {
 
       // 3. Fallback to Firebase Client SDK directly (only for verified users when Admin action link fails)
       if (!sentSuccess) {
-        const auth = getAuth(app);
         await sendPasswordResetEmail(auth, targetEmail);
         sentSuccess = true;
       }

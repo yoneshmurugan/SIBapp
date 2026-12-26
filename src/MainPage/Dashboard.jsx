@@ -11,18 +11,20 @@ import LeaderboardTeaser from './LeaderboardTeaser.jsx';
 function Dashboard() {
   return (
     <div className="w-full min-h-screen bg-gray-100 dark:bg-gray-950">
+      {/* Header: Always at the very top (outside reordered contents items, single mount) */}
+      <div className="sticky top-0 z-50 w-full bg-gray-100/95 dark:bg-gray-950/90 backdrop-blur-sm">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-2 sm:pt-3 lg:pt-4 pb-2">
+          <Header />
+        </div>
+      </div>
+
       <div className="
         max-w-7xl mx-auto
-        p-3 sm:p-4 lg:p-6
+        px-3 sm:px-4 lg:px-6 pb-3 sm:pb-4 lg:pb-6
         gap-4 lg:gap-6
         flex flex-col lg:grid lg:grid-cols-12
         auto-rows-min items-stretch lg:items-start
       ">
-        {/* Header: Full Width */}
-        <div className="order-0 lg:col-span-12 sticky top-0 z-50 bg-gray-100 dark:bg-gray-950/90 backdrop-blur-sm pb-2">
-          <Header />
-        </div>
-
         {/* Main Content Area (Left Column on Desktop; transparent on mobile for order-* interleaving) */}
         <div className="contents lg:flex lg:col-span-8 lg:flex-col lg:gap-6">
           <div className="order-2 lg:order-none">

@@ -177,7 +177,7 @@ export default function PrivacyPanel() {
             <li><strong>Restriction:</strong> Request restriction of processing in certain circumstances</li>
           </ul>
           <p className="mt-2 leading-relaxed">
-            To exercise these rights, please contact us at privacy@senguntharinbusiness.com
+            To exercise these rights, please contact us at senguntharinbusinesserode@gmail.com
           </p>
         </section>
 
@@ -243,9 +243,8 @@ export default function PrivacyPanel() {
           </p>
           <div className="mt-4 rounded-lg bg-gray-50 p-4">
             <p className="font-semibold">SIB - Sengunthar in Business</p>
-            <p className="mt-2">Email: sibconnect2025@gmail.com</p>
-            <p>Support Email: senguntharinbusinesserode@gmail.com</p>
-            <p>Phone: +91 9842875676</p>
+            <p className="mt-2">Email: senguntharinbusinesserode@gmail.com</p>
+            <p>Phone: +91 9842761144</p>
             <p className="mt-2">Address:</p>
             <p>Erode</p>
             <p>Tamilnadu, India</p>
